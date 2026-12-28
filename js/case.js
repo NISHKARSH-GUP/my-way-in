@@ -1,5 +1,6 @@
 // One person's errand: what they said, what they allowed, what the sites answered.
 // It has no page and no AI in it, so tests can run all of it.
+import { Amounts } from "./amounts.js";
 import { Helpers } from "./helpers.js";
 import { Words } from "./words.js";
 
@@ -27,6 +28,8 @@ export class Case extends EventTarget {
     this.results = [];
     this.question = null;
     this.asked = new Set();
+    this.needless = false;
+    this.doubted = new Set();
     this.answer = null;
     this.approved = null;
     this.changed("reset");
@@ -47,7 +50,9 @@ export class Case extends EventTarget {
     this.question = null;
     this.answer = null;
     this.changed("said");
-    return question ? `Your question was: "${question.en}" My answer: ${text}` : text;
+    const amounts = Amounts.find(text);
+    const told = amounts.length ? `${text}\n(Amounts in this, in digits: ${amounts.join(", ")})` : text;
+    return question ? `Your question was: "${question.en}" My answer: ${told}` : told;
   }
 
   /** The person's own message, without their answers to questions. */
@@ -63,7 +68,8 @@ export class Case extends EventTarget {
     const site = this.helpers.byId.get(helper);
     if (!site) return { ok: false, reason: `There is no helper "${helper}".` };
     if (!site.schema?.required?.includes(field)) return { ok: false, reason: `${helper} does not require "${field}", so do not ask for it. If nothing required is missing, call website_ask_helpers.` };
-    if (site.assume?.[field]) return { ok: false, reason: site.assume[field] === "@message" ? `The person's own words are the "${field}". Fill it in as how_to_use says and call website_ask_helpers.` : `Do not ask for "${field}". Send ${site.assume[field]} unless the person said otherwise.` };
+    this.needless = Boolean(site.assume?.[field]);
+    if (this.needless) return { ok: false, reason: site.assume[field] === "@message" ? `The person's own words are the "${field}". Fill it in as how_to_use says and call website_ask_helpers.` : `Do not ask for "${field}". Send ${site.assume[field]} unless the person said otherwise.` };
     if (this.asked.has(`${helper}.${field}`)) return { ok: false, reason: "The person was already asked this. Use what they said, or choose helpers that do not need it." };
     const label = site.known ? site.fields?.[field] : null;
     if (!label && !/[\u0900-\u097F]/.test(hi)) return { ok: false, reason: "hi must be in Hindi, in Devanagari letters." };
@@ -96,11 +102,25 @@ export class Case extends EventTarget {
       const assumed = Object.entries(this.helpers.byId.get(ask.helper)?.assume || {}).filter(([field, value]) => value !== "@message" && !given.has(field)).map(([field, value]) => ({ field, value }));
       const checked = this.helpers.check(ask.helper, [...ask.values, ...assumed].map((v) => (v.value === "@message" ? { ...v, value: this.message() || this.words() } : v)), this.words());
       if (!checked.ok) return checked;
+      const wrong = this.doubtAmount(checked);
+      if (wrong) return wrong;
       // Read as English, a Hindi offer would show "no warning signs", which is dangerous.
       if (checked.helper.reads_english_only && /[\u0900-\u097F]/.test(checked.args.text)) return { ok: false, reason: `${ask.helper} cannot read Hindi. Put a faithful English translation of everything the person said in text.` };
       plans.push(checked);
     }
     return { ok: true, plans };
+  }
+
+  /**
+   * Question an amount that the person did not say. The AI may insist, because it may have
+   * added two amounts, and then the permission card marks the amount as the AI's reading.
+   */
+  doubtAmount({ helper, args }) {
+    if (helper.id !== "fee_limit" || this.doubted.has(args.asked)) return null;
+    const said = [...new Set([...Amounts.find(this.words()), ...Words.numbers(this.words()).map(Number).filter((n) => n >= 1000)])];
+    if (!said.length || said.includes(args.asked)) return null;
+    this.doubted.add(args.asked);
+    return { ok: false, reason: `The person did not say ${args.asked}. The amounts they said: ${said.join(", ")}. Use the fee from these in every helper.` };
   }
 
   /** Remember which sites the person allowed, for exactly this request and only once. */

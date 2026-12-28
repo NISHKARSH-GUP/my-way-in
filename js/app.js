@@ -83,7 +83,10 @@ export class App {
     try {
       if (App.example) await App.example.next();
       else {
-        const { text: reply } = await App.engine.runTurn(forAgent);
+        App.case.needless = false;
+        let { text: reply } = await App.engine.runTurn(forAgent);
+        // Sometimes the AI gives up after the page refuses a needless question. Send it back once.
+        if (App.case.needless && !App.case.answer && !App.case.question && !App.case.results.length) ({ text: reply } = await App.engine.runTurn("I have told you everything I know. Check it with what I said."));
         // The guide's words matter only when no question and no answer reached the screen.
         if (!App.case.answer && !App.case.question && !App.case.fallback()) App.message = [reply?.trim() ? el("p", {}, reply.trim()) : App.heading("जवाब नहीं मिला। फिर से कोशिश कीजिए।", "No answer came. Please try again.")];
       }

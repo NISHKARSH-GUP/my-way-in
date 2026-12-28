@@ -63,6 +63,7 @@ Another site's agents run on their own visitor's model and key, as the challenge
 
 These rules are in `js/case.js`, `js/helpers.js` and `js/words.js`. They apply whatever the AI writes.
 
+- Code reads amounts written in Hindi words, such as डेढ़ लाख, and questions a fee that the person did not say.
 - Permission covers one exact request and can be used once.
 - The warning at the top comes from the sites' own verdicts, and the strongest warning is shown. If a site finds no signs of fraud, the page says "not proven".
 - Each reason or step must quote the site it came from. The page refuses a quote or a number that is not in that site's answer.

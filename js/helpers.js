@@ -1,5 +1,6 @@
 // The directory of real agentic sites, and the one place that contacts them.
 import { ActionBridgeClient } from "../runtime/action-transport.js";
+import { Amounts } from "./amounts.js";
 import { Words } from "./words.js";
 
 /**
@@ -37,7 +38,7 @@ export class Helpers {
         helper: h.id, site: h.site, what: h.what, how_to_use: h.use,
         // One short line for each input. The person's free AI plan pays for every word.
         inputs: Object.entries(h.schema?.properties || {}).map(([field, s]) =>
-          `${field} (${required.has(field) ? "required" : "optional"}, ${s.enum ? `one of ${s.enum.join(" ")}` : s.type})${h.known && h.fields?.[field] ? "" : `: ${String(s.description || "").slice(0, 160)}`}`),
+          `${field} (${h.assume?.[field] === "@message" ? "you fill this from what the person said, never ask for it" : h.assume?.[field] ? `${h.assume[field]} unless the person said otherwise` : required.has(field) ? "required" : "optional"}, ${s.enum ? `one of ${s.enum.join(" ")}` : s.type})${h.known && h.fields?.[field] ? "" : `: ${String(s.description || "").slice(0, 160)}`}`),
       });
     }
     return out;
@@ -96,7 +97,7 @@ export class Helpers {
   }
 
   static spoken(typed, words) {
-    if (typeof typed === "number") return Words.numbers(words).includes(String(typed));
+    if (typeof typed === "number") return Words.numbers(words).includes(String(typed)) || Amounts.find(words).includes(typed);
     return typeof typed === "string" && typed.length > 5 && words.includes(typed);
   }
 

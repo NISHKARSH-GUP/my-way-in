@@ -6,6 +6,8 @@
  */
 export class Voice {
   static LONGEST_MS = 60_000;
+  /** Below this the recording holds no speech. The speech model would invent some. */
+  static QUIET = 0.012;
   static KINDS = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
   /** Set by the page: true when the server has a key for speech. */
   static server = false;
@@ -42,8 +44,10 @@ export class Voice {
         const done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = reject; });
         recorder.ondataavailable = (e) => parts.push(e.data);
         recorder.start();
+        const loudness = Voice.loudness(sound);
         const limit = setTimeout(stop, Voice.LONGEST_MS);
         await done.finally(() => { clearTimeout(limit); off(); });
+        if (loudness() < Voice.QUIET) return onEnd("silent");
         onWriting();
         const reply = await fetch(`/api/speech?language=${lang.slice(0, 2)}`, { method: "POST", headers: { "Content-Type": recorder.mimeType }, body: new Blob(parts) });
         if (!reply.ok) return onEnd(reply.status === 429 ? "busy" : "failed");
@@ -53,6 +57,19 @@ export class Voice {
       } catch { off(); return onEnd("failed"); }
     })();
     return stop;
+  }
+
+  /** Follow how loud the sound gets. Returns a function that ends this and gives the peak. */
+  static loudness(sound) {
+    let peak = 0; let heard = false;
+    try {
+      const context = new AudioContext();
+      const meter = context.createAnalyser();
+      const wave = new Float32Array(meter.fftSize);
+      context.createMediaStreamSource(sound).connect(meter);
+      const timer = setInterval(() => { if (context.state !== "running") return; heard = true; meter.getFloatTimeDomainData(wave); for (const x of wave) peak = Math.max(peak, Math.abs(x)); }, 40);
+      return () => { clearInterval(timer); context.close(); return heard ? peak : 1; };
+    } catch { return () => 1; } // Without a meter, let the server decide.
   }
 
   static recognise({ lang, onText, onEnd }) {

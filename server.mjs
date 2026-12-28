@@ -23,6 +23,8 @@ export class Server {
   static SPEECH_ROUTE = "/api/speech";
   /** Each allows 100 recordings a day on the free plan, apart from the models above. */
   static SPEECH_MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"];
+  /** Words to expect. No amount here: with one, the speech model wrote other amounts wrongly. */
+  static SPEECH_WORDS = { hi: "विदेश में गोदाम की नौकरी, एजेंट, फ़ीस, रुपये, वीज़ा, लाख, हज़ार।", en: "job abroad, agent, fee, rupees, visa, lakh, UPI, OTP" };
   static MAX_SPEECH = 2_500_000;
   static MAX_BODY = 80_000;
   static MAX_ANSWER_TOKENS = 3000;
@@ -151,7 +153,7 @@ export class Server {
     let busy = false;
     for (const model of Server.SPEECH_MODELS) {
       const form = new FormData();
-      for (const [name, value] of Object.entries({ model, language, temperature: "0", response_format: "verbose_json" })) form.append(name, value);
+      for (const [name, value] of Object.entries({ model, language, prompt: Server.SPEECH_WORDS[language], temperature: "0", response_format: "verbose_json" })) form.append(name, value);
       form.append("file", new Blob([sound]), `speech.${kind}`);
       const reply = await this.fetch(Server.SPEECH_PROVIDER, { method: "POST", headers: { Authorization: `Bearer ${this.key}` }, body: form, signal: AbortSignal.timeout(25_000) });
       if (reply.ok) {

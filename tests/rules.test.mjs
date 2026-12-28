@@ -12,6 +12,7 @@ import { Helpers } from "../js/helpers.js";
 import { Words } from "../js/words.js";
 import { App } from "../js/app.js";
 import { FewerCalls } from "../js/fewer-calls.js";
+import { Amounts } from "../js/amounts.js";
 import { registerActions as shareWithSites } from "../bridge/bridge-actions.js";
 import { SettingsWords } from "../js/settings-words.js";
 import { Patience } from "../js/patience.js";
@@ -121,6 +122,8 @@ test("obvious facts are filled in, not asked, and Hindi never goes to an English
   assert.equal(p.plans[0].args.job, "general"); assert.equal(p.plans[0].args.from, "IN");
   for (const q of [{ helper: "fee_limit", field: "job" }, { helper: "offer_check", field: "text" }]) assert.equal(c.showQuestion({ ...q, hi: "क्या?", en: "What?" }).ok, false);
   for (const text of ["@message", "क़तर job"]) assert.match(c.plan([{ helper: "offer_check", values: v({ text }) }]).reason, /cannot read Hindi/);
+  assert.equal(c.needless, true);
+  assert.match(c.helpers.list("job_abroad").find((h) => h.helper === "offer_check").inputs.join(), /never ask for it/);
   assert.match(c.plan([{ helper: "offer_check", values: v({ language: "en" }) }]).reason, /needs "text"/);
   assert.ok(c.plan([{ helper: "offer_check", values: v({ text: "A job in Qatar for 60000 rupees" }) }]).ok);
 });
@@ -182,6 +185,18 @@ test("below a stop warning no line says how to pay, and the English summary is a
   const r = c.showAnswer(answer);
   assert.equal(r.ok, true, r.reason);
   assert.deepEqual(c.answer.points.map((p) => p.en), [point.en]);
+});
+
+test("amounts in Hindi words are read by code, even misspelled, and the AI is checked against them", () => {
+  for (const [text, want] of [["एजिन्ट असी हजार रूपे माग रहा है", [80000]], ["अस्सी हज़ार", [80000]], ["डेढ़ लाख", [150000]], ["ढाई लाख", [250000]], ["देड़ लाख रुपय", [150000]], ["देर लाख रुपये", [150000]], ["देर हो गई, 80,000 दिए", []], ["पैंतालीस, हजार, रुपये", [45000]], ["साड़े तीन लाख", [350000]], ["साढ़े तीन लाख", [350000]], ["सवा लाख", [125000]], ["पौने दो लाख", [175000]], ["1 लाख 20 हज़ार", [120000]], ["एक लाख बीस हजार पाँच सौ", [120500]], ["पैंतालीस हज़ार और महीने के बीस हज़ार", [45000, 20000]], ["45k mang raha hai", [45000]], ["२५ हज़ार", [25000]], ["नब्बे हजार", [90000]], ["पचपन हज़ार", [55000]], ["दो लोग नौकरी के लिए गए", []], ["80,000 रुपये", []]]) assert.deepEqual(Amounts.find(text), want, text);
+  assert.equal(new Set(Amounts.units.values()).size, 100);
+  const c = fresh();
+  assert.match(c.say("दुबई में नौकरी, असी हजार माँगे"), /80000/);
+  const ask = (asked) => c.plan([{ helper: "fee_limit", values: v({ to: "AE", asked }) }]);
+  assert.match(ask("10000").reason, /80000/);
+  assert.equal(ask("80000").ok, true);
+  assert.equal(ask("80000").plans[0].sending.find((s) => s.field === "asked").from, "said");
+  assert.equal(ask("10000").plans[0].sending.find((s) => s.field === "asked").from, "read", "a second try goes to the person, marked as the AI's reading");
 });
 
 test("other sites get two reads, and the masking one keeps what a scam check needs", () => {
