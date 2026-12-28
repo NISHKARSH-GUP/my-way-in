@@ -181,6 +181,8 @@ footer .in { display: grid; gap: 24px 64px; } .en footer i { color: var(--post);
 
 #agent-app { --ns-font: Anek, sans-serif; --ns-bg: #fff; --ns-fg: #14245c; --ns-primary: #14245c; --ns-accent: #14245c; --ns-border: #b9d6ea; --ns-panelbg: #fff; --ns-msgbg: #e8f1f8; --ns-muted: #425079; font-size: 1.05rem; margin-top: 14px; }
 #agent-app i { display: inline; }
+/* This page deletes saved setups, so it does not offer to save them. */
+#agent-app label:has(#ns-profile), #agent-app label:has(#ns-profile-name), #agent-app .ns-profile-actions { display: none; }
 #agent-app button { min-height: 44px; box-shadow: none; border-radius: 8px; }
 #now:not(:empty) + .letter:not([hidden]) { margin-top: 24px; }
 
@@ -198,3 +200,4 @@ footer .in { display: grid; gap: 24px 64px; } .en footer i { color: var(--post);
   @keyframes hear { to { scale: 1.25; } }
 }
 @media (prefers-reduced-motion: reduce) { *, ::after, ::details-content { transition: none !important; } }
+#key-line button { display: block; margin-top: 6px; }

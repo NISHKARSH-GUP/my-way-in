@@ -3,6 +3,7 @@ import { App } from "./js/app.js";
 import { FewerCalls } from "./js/fewer-calls.js";
 import { OwnKey } from "./js/own-key.js";
 import { Patience } from "./js/patience.js";
+import { SettingsWords } from "./js/settings-words.js";
 
 /**
  * Boots the runtime and gives it this page's own permission card.
@@ -22,9 +23,11 @@ export class Mount {
       App.engine = engine;
       document.querySelector("#ns-key")?.setAttribute("data-agent-check", "key");
       document.querySelector("#ns-apply")?.setAttribute("data-agent-check", "key-save");
+      OwnKey.forgetSaved(); // A sign-in that has just finished saves its key for good.
+      SettingsWords.start(document.querySelector("#agent-app"));
       App.showKeyInUse();
     } catch (error) {
-      status.textContent = "The agents could not load. The example still works.";
+      status.innerHTML = 'एजेंट नहीं जुड़ सके। उदाहरण अब भी चलता है।<i lang="en">The agents could not load. The example still works.</i>';
       console.error("Agent startup failed", error);
     }
   }

@@ -12,6 +12,7 @@ import { Helpers } from "../js/helpers.js";
 import { Words } from "../js/words.js";
 import { App } from "../js/app.js";
 import { FewerCalls } from "../js/fewer-calls.js";
+import { SettingsWords } from "../js/settings-words.js";
 import { Patience } from "../js/patience.js";
 import { registerActions } from "../site-actions.js";
 import directory from "../data/helpers.js";
@@ -153,6 +154,17 @@ test("steps with nothing to decide use no AI call", async () => {
   assert.equal(FewerCalls.next({ messages: [user], tools: reader }, c).tool, "website_read_results");
   assert.equal(FewerCalls.next({ messages: [user, did("website_show_answer", false)], tools: reader }, c), null, "a refused answer goes back to the AI");
   assert.equal(FewerCalls.next({ messages: [user, did("website_show_answer", true)], tools: reader }, c).text, "shown");
+});
+
+test("the settings panel changes to Hindi, and wrong lines are corrected in both languages", () => {
+  assert.equal(SettingsWords.say(" Save and start\n", true), " सहेजकर शुरू कीजिए\n");
+  assert.equal(SettingsWords.say("Save and start", false), "Save and start");
+  assert.match(SettingsWords.say("Groq key detected. Recommended settings are ready.", true), /^यह Groq की key/);
+  for (const hindi of [true, false]) {
+    assert.match(SettingsWords.say("In use: alibaba/qwen3.8-flash (this site's model) · paid for by this site, no key needed", hindi), /Groq/);
+    assert.doesNotMatch(SettingsWords.say("Saved setups are kept in this browser for this site.", hindi), /Saved setups/);
+  }
+  assert.equal(SettingsWords.say("Something new", true), "Something new");
 });
 
 test("a refused model call waits as long as the provider asks, then goes through", async () => {

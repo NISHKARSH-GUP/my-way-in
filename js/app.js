@@ -4,6 +4,7 @@ import schemas from "../data/schemas.js";
 import { Case } from "./case.js";
 import { Helpers } from "./helpers.js";
 import { OwnKey } from "./own-key.js";
+import { SettingsWords } from "./settings-words.js";
 import { Voice } from "./voice.js";
 import { Example } from "./example.js";
 
@@ -42,7 +43,7 @@ export class App {
     App.draw("start");
   }
 
-  static english(on) { document.body.classList.toggle("en", on); $("#lang").setAttribute("aria-checked", String(on)); }
+  static english(on) { document.body.classList.toggle("en", on); $("#lang").setAttribute("aria-checked", String(on)); SettingsWords.show(!on); }
 
   static needsKey() { const e = App.engine; return !e || (!e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo")); }
 
@@ -57,10 +58,10 @@ export class App {
       : both("इस टैब में आपकी अपनी AI key चल रही है।", "This tab is using your own AI key."),
     el("button", { type: "button", className: "plain", onclick: settings }, el("span", {}, both("अपनी key लगाइए या बदलिए", "Use or change your own key"))));
     $("#assistant-status").replaceChildren(...(developer
-      ? ["This page is using the developer's AI key. You can use your own instead: paste it below and select Save and start. Your key is kept for this tab only and is deleted when you close the tab."]
+      ? [both("यह पेज अभी इसे बनाने वाले की AI key से चल रहा है। चाहें तो अपनी key लगाइए: उसे नीचे डालकर “सहेजकर शुरू कीजिए” दबाइए। आपकी key सिर्फ़ इस टैब में रहती है और टैब बंद करने पर मिट जाती है।", "This page is using the developer's AI key. You can use your own instead: paste it below and select Save and start. Your key is kept for this tab only and is deleted when you close the tab.")]
       : own
-        ? ["This tab is using your own AI key. It is deleted when you close the tab. ", el("button", { type: "button", onclick: () => OwnKey.remove() }, "Remove my key now")]
-        : ["To ask your own question, paste an AI provider key below. It is kept for this tab only and is deleted when you close the tab."]));
+        ? [both("इस टैब में आपकी अपनी AI key चल रही है। टैब बंद करने पर वह मिट जाती है।", "This tab is using your own AI key. It is deleted when you close the tab."), el("button", { type: "button", onclick: () => OwnKey.remove() }, el("span", {}, both("मेरी key अभी हटाइए", "Remove my key now")))]
+        : [both("अपना सवाल पूछने के लिए नीचे किसी AI कंपनी की key डालिए। वह सिर्फ़ इस टैब में रहती है और टैब बंद करने पर मिट जाती है।", "To ask your own question, paste an AI provider key below. It is kept for this tab only and is deleted when you close the tab.")]));
   }
 
   /** Take what the person said or tapped, and run one turn. */
@@ -87,11 +88,16 @@ export class App {
         if (!App.case.answer && !App.case.question && !App.case.fallback()) App.message = [reply?.trim() ? el("p", {}, reply.trim()) : App.heading("जवाब नहीं मिला। फिर से कोशिश कीजिए।", "No answer came. Please try again.")];
       }
     } catch (error) {
-      if (!App.case.fallback()) App.message = [App.heading("जवाब नहीं आ सका। थोड़ी देर बाद फिर पूछिए।", "We couldn't get an answer. Try again in a few minutes."), el("p", { className: "note", lang: "en" }, String(error.message || error).slice(0, 200))];
+      if (!App.case.fallback()) App.message = App.problem(String(error.message || error));
     } finally {
       App.busy = false; App.slow = false; App.consent = null;
       App.lock(); App.draw("done");
     }
+  }
+
+  static problem(reason) {
+    if (reason.includes("Today's free AI allowance")) return [App.heading("आज का मुफ़्त AI ख़त्म हो गया। कल फिर पूछिए, या अपनी key लगाइए।", "Today's free AI allowance is used up. Try again tomorrow, or use your own key."), el("p", { className: "sum" }, both("उदाहरण अब भी चलता है।", "The example still works."))];
+    return [App.heading("जवाब नहीं आ सका। थोड़ी देर बाद फिर पूछिए।", "We couldn't get an answer. Try again in a few minutes."), el("p", { className: "note" }, both("", reason.slice(0, 200)))];
   }
 
   static show(...nodes) { App.message = nodes; App.draw("message"); }
