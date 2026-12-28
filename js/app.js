@@ -36,7 +36,7 @@ export class App {
     $("#add").addEventListener("submit", (e) => { e.preventDefault(); App.addSite($("#address").value); });
     App.english(localStorage.getItem("english") ? localStorage.getItem("english") === "yes" : !navigator.language.startsWith("hi"));
     $("#lang").addEventListener("click", () => { const on = !document.body.classList.contains("en"); localStorage.setItem("english", on ? "yes" : "no"); App.english(on); });
-    if (Voice.canListen()) { $("#mic").hidden = false; $("#mic").addEventListener("click", () => App.listen()); App.speakIn(); }
+    App.offerMic();
     const sites = new Map();
     for (const h of directory.helpers) sites.set(h.base, [...(sites.get(h.base) || []), h]);
     $("#sites").append(...[...sites].map(([base, hs]) => el("li", {}, el("a", { href: base, target: "_blank", rel: "noopener noreferrer" }, hs[0].site), el("div", {}, both(`${hs[0].hi}।`, hs[0].what)))));
@@ -261,6 +261,15 @@ export class App {
 
   static aloud(a) { return [a.headline.hi, a.summary?.hi, ...a.points.map((p) => p.hi)].filter(Boolean).join("\n"); }
 
+  /** Show the microphone when the server or the browser can turn speech into text. */
+  static async offerMic() {
+    try { Voice.server = (await (await fetch("agent-manifest.json")).json()).llm_router.publisher_funded === true; } catch { /* use the browser's own */ }
+    if (!Voice.canListen()) return;
+    $("#mic").hidden = false;
+    $("#mic").addEventListener("click", () => App.listen());
+    App.speakIn();
+  }
+
   /** Let the person choose the language they speak, and remember it. */
   static speakIn() {
     $("#speak-in").hidden = false;
@@ -270,22 +279,35 @@ export class App {
     }
   }
 
+  static VOICE_PROBLEMS = {
+    blocked: ["माइक बंद है। ब्राउज़र में इस साइट को माइक की इजाज़त दीजिए, या लिखिए।", "The microphone is off. Allow it for this site in your browser, or type."],
+    silent: ["कुछ सुनाई नहीं दिया। माइक के पास आकर फिर बोलिए।", "We heard nothing. Speak closer to the microphone and try again."],
+    busy: ["अभी बहुत लोग बोल रहे हैं। थोड़ी देर बाद बोलिए, या लिखिए।", "Speech is busy right now. Try again in a few minutes, or type."],
+    failed: ["आवाज़ को लिख नहीं पाए। फिर बोलिए या लिखिए।", "We couldn't turn your speech into text. Try again, or type."],
+  };
+
   static listen() {
     if (App.stopListening) { App.stopListening(); return; }
     Voice.quiet();
     const note = $("#mic-note");
+    const before = $("#words").value.trim();
+    const button = (on, hi, en) => { $("#mic").classList.toggle("on", on); $("#mic-text").textContent = hi; $("#mic-en").textContent = en; };
     note.hidden = false;
-    note.replaceChildren(both("बोलिए। आपका ब्राउज़र आवाज़ को लिखने के लिए अपनी कंपनी को भेज सकता है।", "Listening. Your browser may send the sound to its maker to turn it into text."));
-    $("#mic").classList.add("on"); $("#mic-text").textContent = "रुकिए";
+    note.replaceChildren(Voice.canRecord()
+      ? both("बोलिए। बात पूरी हो जाए तो “हो गया” दबाइए। आवाज़ लिखने के लिए AI कंपनी Groq को जाती है, इसलिए नाम, फ़ोन नंबर या OTP मत बोलिए।", "Listening. Press Done when you finish. Your voice goes to the AI company Groq to be written down, so do not say names, phone numbers or OTPs.")
+      : both("बोलिए। आपका ब्राउज़र आवाज़ को लिखने के लिए अपनी कंपनी को भेज सकता है।", "Listening. Your browser may send the sound to its maker to turn it into text."));
+    button(true, "हो गया", "Done");
     App.spoke = true;
     App.stopListening = Voice.listen({
       lang: $("#speak-in input:checked").value,
-      onText: (t) => { $("#words").value = t; },
+      onText: (t) => { $("#words").value = [before, t].filter(Boolean).join(" "); },
+      onWriting: () => { button(false, "लिख रहे हैं…", "Writing…"); $("#mic").disabled = true; },
       onEnd: (problem) => {
         App.stopListening = null;
-        $("#mic").classList.remove("on"); $("#mic-text").textContent = "बोलिए";
+        $("#mic").disabled = App.busy;
+        button(false, "बोलिए", "Speak");
         note.hidden = !problem;
-        if (problem) note.replaceChildren(both("आवाज़ नहीं सुन पाए। फिर बोलिए या लिखिए।", `Could not hear you (${problem}). Try again, or type.`));
+        if (problem) note.replaceChildren(both(...App.VOICE_PROBLEMS[problem]));
       },
     });
   }

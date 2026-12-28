@@ -1,4 +1,4 @@
-// Serves the page and keeps the developer's AI key on the server.
+// Serves the page, turns recorded speech into text, and keeps the developer's AI key on the server.
 //
 // Start it with: npm start. The key comes from GROQ_API_KEY: in the .env file on your own
 // computer, or in the host's environment settings. The browser never receives it.
@@ -11,13 +11,19 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * The website's files, and one route that passes the agents' model calls to Groq.
+ * The website's files, one route that passes the agents' model calls to Groq, and one that
+ * passes a short recording to Groq's speech model. Nothing is saved.
  */
 export class Server {
   static PROVIDER = "https://api.groq.com/openai/v1/chat/completions";
   static ROUTE = "/api/ai";
   /** Tried in this order. On Groq's free plan each allows 100 calls and 200,000 tokens a day. */
   static MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
+  static SPEECH_PROVIDER = "https://api.groq.com/openai/v1/audio/transcriptions";
+  static SPEECH_ROUTE = "/api/speech";
+  /** Each allows 100 recordings a day on the free plan, apart from the models above. */
+  static SPEECH_MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"];
+  static MAX_SPEECH = 2_500_000;
   static MAX_BODY = 80_000;
   static MAX_ANSWER_TOKENS = 3000;
   static WINDOW_MS = 10 * 60_000;
@@ -43,6 +49,7 @@ export class Server {
     this.fetch = fetcher;
     this.visitors = new Map();
     this.day = { date: "", calls: 0 };
+    this.speech = { visitors: new Map(), day: { date: "", calls: 0 }, perVisitor: 15, perDay: 190 };
   }
 
   async instructions() {
@@ -55,6 +62,7 @@ export class Server {
     try {
       const { pathname } = new URL(req.url, "http://localhost");
       if (pathname === `${Server.ROUTE}/chat/completions`) return await this.model(req, res);
+      if (pathname === Server.SPEECH_ROUTE) return await this.listen(req, res);
       if (req.method !== "GET" && req.method !== "HEAD") return Server.text(res, 405, "Method not allowed");
       return await this.file(req, res, decodeURIComponent(pathname));
     } catch (error) {
@@ -105,23 +113,58 @@ export class Server {
   }
 
   /** Count one call. Returns false when this visitor, or everyone together, has had enough. */
-  allow(req) {
+  allow(req, count = this) {
     const now = Date.now();
     const date = new Date(now).toISOString().slice(0, 10);
-    if (this.day.date !== date) this.day = { date, calls: 0 };
+    if (count.day.date !== date) count.day = { date, calls: 0 };
     const ip = (this.onHost && (req.headers["cf-connecting-ip"] || String(req.headers["x-forwarded-for"] || "").split(",")[0].trim())) || req.socket.remoteAddress;
-    if (this.visitors.size > 5000) for (const [k, v] of this.visitors) if (now - v.since > Server.WINDOW_MS) this.visitors.delete(k);
-    let v = this.visitors.get(ip);
-    if (!v || now - v.since > Server.WINDOW_MS) this.visitors.set(ip, v = { since: now, calls: 0 });
-    if (v.calls >= this.perVisitor || this.day.calls >= this.perDay) return false;
-    v.calls += 1; this.day.calls += 1;
+    if (count.visitors.size > 5000) for (const [k, v] of count.visitors) if (now - v.since > Server.WINDOW_MS) count.visitors.delete(k);
+    let v = count.visitors.get(ip);
+    if (!v || now - v.since > Server.WINDOW_MS) count.visitors.set(ip, v = { since: now, calls: 0 });
+    if (v.calls >= count.perVisitor || count.day.calls >= count.perDay) return false;
+    v.calls += 1; count.day.calls += 1;
     return true;
   }
 
-  static async body(req) {
+  static async bytes(req, most) {
     const chunks = []; let size = 0;
-    for await (const chunk of req) { size += chunk.length; if (size > Server.MAX_BODY) return null; chunks.push(chunk); }
-    try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return null; }
+    for await (const chunk of req) { size += chunk.length; if (size > most) return null; chunks.push(chunk); }
+    return Buffer.concat(chunks);
+  }
+
+  static async body(req) {
+    const bytes = await Server.bytes(req, Server.MAX_BODY);
+    try { return JSON.parse(bytes.toString("utf8")); } catch { return null; }
+  }
+
+  /** Turn one short recording into text. The answer is {text}, empty when nobody spoke. */
+  async listen(req, res) {
+    if (req.method !== "POST") return Server.text(res, 405, "Method not allowed");
+    if (!this.key) return Server.text(res, 503, "This site cannot turn speech into text.");
+    if (req.headers.origin !== this.origin(req)) return Server.text(res, 403, "Only this site's own page can use its AI key.");
+    const kind = /^audio\/(webm|mp4|ogg|wav)\b/.exec(req.headers["content-type"] || "")?.[1];
+    const language = new URL(req.url, "http://localhost").searchParams.get("language");
+    if (!kind || !["hi", "en"].includes(language)) return Server.text(res, 400, "Send a recording in Hindi or English.");
+    const sound = await Server.bytes(req, Server.MAX_SPEECH);
+    if (!sound?.length) return Server.text(res, 413, "The recording is empty or too long.");
+    if (!this.allow(req, this.speech)) return Server.text(res, 429, Server.USED_UP);
+    let busy = false;
+    for (const model of Server.SPEECH_MODELS) {
+      const form = new FormData();
+      for (const [name, value] of Object.entries({ model, language, temperature: "0", response_format: "verbose_json" })) form.append(name, value);
+      form.append("file", new Blob([sound]), `speech.${kind}`);
+      const reply = await this.fetch(Server.SPEECH_PROVIDER, { method: "POST", headers: { Authorization: `Bearer ${this.key}` }, body: form, signal: AbortSignal.timeout(25_000) });
+      if (reply.ok) {
+        const heard = await reply.json();
+        // For silence the model invents words such as "Thank you", and says it doubts them.
+        const text = (heard.segments || []).filter((s) => s.no_speech_prob < 0.6).map((s) => s.text).join("").trim();
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end(JSON.stringify({ text }));
+      }
+      console.error(`Speech refused: ${model} ${reply.status}`);
+      busy ||= reply.status === 429;
+    }
+    return Server.text(res, busy ? 429 : 502, busy ? Server.USED_UP : "The speech service could not answer.");
   }
 
   /** Tell whether a streamed reply holds a tool call or some text, and no error. */

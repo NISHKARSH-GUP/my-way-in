@@ -31,6 +31,7 @@ On 28 December 2026, Groq's free plan allowed 10 calls a minute, 100 calls a day
 - A question takes about three AI calls and 7,000 to 10,000 tokens. If the page has to ask something back, it takes about six calls. The page does the steps that need no decision itself.
 - The server knows three models. When one is busy or fails, it tries the next.
 - When all are busy for a short time, the page says so, waits and tries again.
+- Speech uses Groq's Whisper models, which have their own limit of 100 recordings a day each. The server allows 190 a day, and 15 in 10 minutes for one visitor.
 - One visitor can make 30 calls in 10 minutes. The whole site can make 290 a day. `AI_CALLS_PER_VISITOR` and `AI_CALLS_PER_DAY` change this.
 
 This is enough for roughly 60 questions a day. The example uses no AI, so it works even when the allowance is used up.
@@ -41,7 +42,7 @@ In Render, choose New, then Blueprint, and pick this repository. Render reads `r
 
 ## How a question is handled
 
-1. The page hides phone numbers, email addresses, UPI IDs and common ID numbers in the message. It finds them by their format. It does not hide names.
+1. The page hides phone numbers, email addresses, UPI IDs and common ID numbers in the message. It finds them by their format. It does not hide names. A voice recording goes to Groq as it is, to be turned into text, and the details are hidden after that. The page says this while it listens.
 2. The `guide` agent picks up to three sites and works out what each one needs. If a fact is missing, it asks the person.
 3. The page shows the name of each site and the exact data it would receive. The person can untick a site or refuse them all.
 4. The page contacts the allowed sites. `guide` is told whether each site answered. It does not see the answers.

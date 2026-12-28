@@ -65,6 +65,21 @@ test("a reply that says 200 but holds an error or nothing goes to the next model
   s.close();
 });
 
+test("speech is turned into text for this page only, and words invented for silence are dropped", async () => {
+  const heard = (...segments) => () => Response.json({ segments });
+  const s = await start({}, [() => new Response("{}", { status: 429 }), heard({ text: " दुबई में नौकरी", no_speech_prob: 0.01 }, { text: " Thank you.", no_speech_prob: 0.9 }), heard({ text: "Thank you.", no_speech_prob: 0.95 })]);
+  const say = (language, headers = {}) => fetch(`${s.base}/api/speech?language=${language}`, { method: "POST", headers: { "Content-Type": "audio/webm;codecs=opus", Origin: s.base, ...headers }, body: "sound" });
+  assert.equal((await say("hi", { Origin: "https://other.example" })).status, 403);
+  assert.equal((await say("fr")).status, 400);
+  assert.equal((await say("hi", { "Content-Type": "text/plain" })).status, 400);
+  assert.equal(s.sent.length, 0);
+  assert.deepEqual(await (await say("hi")).json(), { text: "दुबई में नौकरी" });
+  assert.deepEqual(s.sent.map((x) => x.body.get("model")), Server.SPEECH_MODELS);
+  assert.equal(s.sent[1].body.get("language"), "hi");
+  assert.deepEqual(await (await say("en")).json(), { text: "" });
+  s.close();
+});
+
 test("a busy model hands over to the next, and limits hold", async () => {
   const busy = () => new Response("{}", { status: 429, headers: { "retry-after": "7" } });
   const s = await start({ AI_CALLS_PER_VISITOR: "2" }, [busy, undefined, busy, busy]);
