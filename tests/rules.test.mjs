@@ -17,6 +17,7 @@ import { registerActions as shareWithSites } from "../bridge/bridge-actions.js";
 import { SettingsWords } from "../js/settings-words.js";
 import { Patience } from "../js/patience.js";
 import { registerActions } from "../site-actions.js";
+import { OwnAdvice } from "../js/own-advice.js";
 import directory from "../data/helpers.js";
 import schemas from "../data/schemas.js";
 
@@ -221,7 +222,12 @@ test("amounts in Hindi words are read by code, even misspelled, and the AI is ch
   assert.match(ask("10000").reason, /80000/);
   assert.equal(ask("80000").ok, true);
   assert.equal(ask("80000").plans[0].sending.find((s) => s.field === "asked").from, "said");
-  assert.equal(ask("10000").plans[0].sending.find((s) => s.field === "asked").from, "read", "a second try goes to the person, marked as the AI's reading");
+  assert.equal(ask("10000").ok, false, "the AI cannot insist");
+  assert.match(c.question.hi, /कितने रुपये/, "the page asks the person instead");
+  assert.deepEqual(c.question.choices.map((x) => x.hi), ["80,000 रुपये"]);
+  assert.equal(ask("80000").ok, false, "nothing is asked while a question is open");
+  c.say("80,000 रुपये");
+  assert.equal(ask("10000").plans[0].args.asked, 80000, "the person's figure is used, whatever the AI sends");
 });
 
 test("other sites get two reads, and the masking one keeps what a scam check needs", () => {
@@ -233,7 +239,7 @@ test("other sites get two reads, and the masking one keeps what a scam check nee
   assert.ok(r.text.includes("80,000") && r.text.includes("https://x.in/a"));
   assert.doesNotMatch(r.text, /9876543210|ram@ybl|482913/);
   const started = Date.now();
-  for (const c of ["a", "1", "1 ", "a.", "९", "OTP "]) shared.get("hide_private_details").execute({ text: c.repeat(8000).slice(0, 8000) });
+  for (const c of ["a", "1", "1 ", "a.", "९", "OTP ", "account number ", "account no 1", "482913 is "]) shared.get("hide_private_details").execute({ text: c.repeat(8000).slice(0, 8000) });
   assert.ok(Date.now() - started < 2000, "a long message must not freeze the caller's page");
 });
 
@@ -283,4 +289,118 @@ test("both agents work through the real runtime, and the reader cannot contact a
   assert.ok(!JSON.stringify(model.toolResults(6)).includes("An agency may charge"), "the guide never sees a site's words");
   let size = 0; for (const call of model.calls) size = Math.max(size, JSON.stringify(call).length);
   console.log("largest model call, characters:", size);
+});
+
+test("the fee must be one the person said, or a sum of what they said", () => {
+  const plan = (words, asked) => { const c = fresh(); c.say(words); return [c.plan([{ helper: "fee_limit", values: v({ to: "AE", asked }) }]).ok, c]; };
+  assert.equal(plan("दुबई, 50,000 अभी और 30,000 बाद में", "80000")[0], true);
+  assert.equal(plan("दुबई, 500 रुपये माँगे", "500")[0], true);
+  const [ok, c] = plan("दुबई की नौकरी, एजेंट पैसे माँग रहा है", "50000");
+  assert.equal(ok, false); assert.match(c.question.hi, /कितने रुपये/, "an invented fee is never sent");
+  c.say("पता नहीं");
+  assert.match(c.plan([{ helper: "fee_limit", values: v({ to: "AE", asked: "50000" }) }]).reason, /Leave fee_limit out/);
+});
+
+const POLICE = [
+  "मेरे आधार का ग़लत इस्तेमाल हुआ है, पुलिस आ रही है, वीडियो कॉल मत काटना, पैसे भेजो",
+  "मुझे फ़ोन आया कि मेरा आधार ग़लत काम में इस्तेमाल हुआ है और पुलिस आएगी।",
+  "My Aadhaar was misused, police are coming, do not cut the video call, send money.",
+  "mera aadhaar galat kaam me use hua hai, police aa rahi hai, paise bhejo",
+  "CBI अफ़सर बोल रहा है कि मेरे नाम पर केस है",
+  "This is Mumbai Police. Your parcel has drugs. Transfer Rs 50,000 or you will be arrested.",
+  "कस्टम से फ़ोन आया, पार्सल में ड्रग्स मिले हैं", "मुझे डिजिटल अरेस्ट किया है",
+  "आपका बेटा गिरफ़्तार हो गया है, छुड़ाना है तो पैसे भेजिए",
+];
+
+test("a fake police call never stops at 'no sign found'", async () => {
+  for (const t of POLICE) assert.ok(OwnAdvice.fakePolice(t), t);
+  for (const t of ["मेरा आधार खो गया, क्या पुलिस में शिकायत करूँ?", "दुबई की नौकरी के लिए पुलिस वेरिफिकेशन चाहिए, 500 रुपये दिए", "Police clearance certificate is needed for the job, fee Rs 500", "I lost my SIM. Should I go to the police?", "मेरे खाते से ग़लत आदमी को पैसे भेज दिए", "दुबई में गोदाम की नौकरी है, एजेंट 80,000 रुपये माँग रहा है।", "Interview on video call, then send money for the visa", "आधार कार्ड में पता ग़लत है"]) assert.ok(!OwnAdvice.fakePolice(t), t);
+  const c = fresh(); c.say(POLICE[0]); await asked(c, MESSAGE);
+  assert.equal(c.readResults().verdict_shown_by_page, "stop");
+  const r = c.showAnswer({ summary_hi: "ठगी का निशान नहीं मिला।", summary_en: "No sign of fraud was found.", points: [{ kind: "reason", result_id: "r1", quote: "ठगी के कोई निशान नहीं मिले।", hi: "ठगी के निशान नहीं मिले।", en: "No signs of fraud were found." }] });
+  assert.equal(r.ok, true, r.reason);
+  const shown = JSON.stringify(c.answer);
+  assert.equal(c.answer.level, "stop");
+  assert.match(shown, /1930/); assert.match(shown, /फ़ोन काट/); assert.match(shown, /पैसे मत दीजिए/);
+  assert.doesNotMatch(shown, /निशान नहीं मिल/);
+  assert.match(c.answer.note.en, /this page's own/);
+  const d = fresh(); d.say(POLICE[0]); await asked(d, MESSAGE);
+  const done = [{ role: "user", content: "x" }, { role: "tool", name: "website_ask_helpers", content: '{"ok":true}' }];
+  assert.ok(FewerCalls.next({ messages: done, tools: [{ function: { name: "website_ask_helpers" } }] }, d).text, "the page's words need no AI");
+  assert.equal(d.answer.level, "stop");
+});
+
+test("reading a long message for the page's own warnings does not freeze the page", () => {
+  const started = Date.now();
+  for (const t of ["पुलिस ", "police is ", "आधार ", "call ", "send ", "कनाडा ", "1 लाख "]) { OwnAdvice.find(t.repeat(8000).slice(0, 8000), "unproven"); Words.claimsRegistration(t.repeat(300)); }
+  assert.ok(Date.now() - started < 2000);
+});
+
+test("the police warning is shown even when no site answered or the AI failed", () => {
+  const c = fresh(); c.say(POLICE[1]);
+  assert.equal(c.fallback(), true);
+  assert.equal(c.answer.level, "stop"); assert.equal(c.answer.plain, false);
+  const other = fresh(); other.say("नमस्ते"); assert.equal(other.fallback(), false);
+});
+
+test("a message that asks for money is never only 'not proven'", async () => {
+  const c = fresh(); c.say("भैया, नया नंबर है, अस्पताल में हूँ, 5,000 रुपये भेज दो"); await asked(c, MESSAGE); c.fallback();
+  assert.equal(c.answer.level, "careful"); assert.match(JSON.stringify(c.answer.points), /1930/);
+  const plain = fresh(); plain.say("आपका पार्सल कल पहुँचेगा"); await asked(plain, MESSAGE); plain.fallback();
+  assert.equal(plain.answer.level, "unproven");
+});
+
+test("a job in a country the fee check does not cover still gets India's limit", async () => {
+  const c = fresh(); c.say("कनाडा में नौकरी है, एजेंट ढाई लाख रुपये माँग रहा है");
+  assert.match(c.plan([{ helper: "fee_limit", values: v({ to: "GB", asked: "250000" }) }]).reason, /does not cover/);
+  assert.equal(c.showQuestion({ helper: "fee_limit", field: "to", hi: "किस देश में?", en: "Where?" }).ok, false);
+  c.fallback();
+  assert.match(c.answer.note.hi, /कनाडा/); assert.deepEqual(c.answer.fee, { limit: 35400, asked: 250000 });
+  assert.equal(c.answer.level, "stop"); assert.match(c.answer.points[0].hi, /35,400/);
+  assert.equal(OwnAdvice.feeAsked("Canada job, salary 2 lakh, agent wants a fee"), null, "a wage is not taken for a fee");
+  for (const t of ["दुबई में नौकरी", "I am in Canada, job in Dubai", "कनाडा घूमने जाना है", "चीनी का काम"]) assert.equal(OwnAdvice.uncovered(t), null, t);
+  const tap = fresh(); tap.say("एजेंट 80,000 माँग रहा है"); tap.showQuestion({ helper: "fee_limit", field: "to", hi: "किस देश में?", en: "Where?" });
+  tap.say(tap.question.choices.at(-1).hi); assert.ok(OwnAdvice.uncovered(tap.words()));
+});
+
+test("a site that cannot be reached is tried once more, and a missing fee check is said at the top", async () => {
+  let tries = 0; let failures = 1; const connect = FakeClient.prototype.connect;
+  FakeClient.prototype.connect = async () => { tries += 1; if (tries <= failures) throw new Error("offline"); };
+  try {
+    const c = fresh(); c.say("दुबई में नौकरी, एजेंट 80,000 रुपये माँग रहा है");
+    assert.equal((await asked(c, FEE)).sites[0].status, "answered"); assert.equal(tries, 2);
+    tries = 0; failures = 9;
+    const d = fresh(); d.say("दुबई में नौकरी, एजेंट 80,000 रुपये माँग रहा है");
+    assert.equal((await asked(d, FEE)).sites[0].status, "no_answer"); assert.equal(tries, 2);
+    d.fallback(); assert.match(d.answer.note.en, /did not answer/); assert.equal(d.answer.fee.limit, 35400);
+    tries = 0; failures = 0; FakeClient.replies.calculate_limit = { ok: false, reason: "no" };
+    const e = fresh(); e.say("दुबई, 80,000 रुपये"); await asked(e, FEE); assert.equal(tries, 1, "a refusal is not tried again");
+  } finally { FakeClient.prototype.connect = connect; FakeClient.replies.calculate_limit = LIMIT; }
+});
+
+test("every form of 'not registered' is refused, and advice to check it is not", () => {
+  for (const t of ["The agent does not appear registered.", "The agent doesn't seem to be licensed.", "The agent appears unregistered.", "He is not on the eMigrate list.", "The agent could not be found on the list.", "The agent isn't licensed.", "The agent is registered.", "एजेंट पंजीकृत नहीं दिखता।", "एजेंट पंजीकृत नहीं लगता", "एजेंट का नाम सूची में नहीं है", "एजेंट ग़ैर-पंजीकृत है", "एजेंट पंजीकृत है।", "एजेंट पंजीकृत नहीं दिखता, देखें कि लाइसेंस है या नहीं।"]) assert.ok(Words.claimsRegistration(t), t);
+  for (const t of ["Check whether the agent is registered or not.", "Look for the agent on the eMigrate list.", "Only registered agents may charge a fee.", "Ask for the licence number.", "जाँचिए कि एजेंट पंजीकृत है या नहीं।", "एजेंट का लाइसेंस नंबर eMigrate पर देखिए।", "The agent must be registered."]) assert.ok(!Words.claimsRegistration(t), t);
+});
+
+test("private numbers in other common forms are hidden, and amounts are not", () => {
+  for (const t of ["482913 is your OTP", "Use 482913 as your verification code", "482913 आपका ओटीपी है", "account number 12345678", "A/c no. 123456", "खाता नंबर 12345678", "मेरा पैन abcde1234f", "passport k1234567"]) assert.match(Words.mask(t).text, /hidden/, t);
+  for (const t of ["80000 रुपये, OTP मत बताना", "₹5000 is your fee, no OTP", "खाते में 150000 भेजो", "account number दो और 150000 भेजो", "Rs 50000 OTP", "https://x.in/k1234567", "account number 12345678 में 80,000 डालो"]) { const m = Words.mask(t).text; for (const n of t.match(/80,?000|150000|5000\b|50000|k1234567/g) || []) assert.ok(m.includes(n), `${t} -> ${m}`); }
+});
+
+test("an answer never permits paying, even beside a quote that forbids it", async () => {
+  for (const t of ["You can pay the agent.", "You could safely send the fee.", "It is fine to pay.", "Paying the agent is okay.", "आप एजेंट को पैसे दे सकते हैं।", "फ़ीस देना ठीक है।", "भुगतान करने में कोई दिक्कत नहीं"]) assert.ok(Words.tellsToPay(t), t);
+  for (const t of ["You cannot pay your way out.", "It is not safe to pay.", "एजेंट 30,000 रुपये ले सकता है।", "पैसे नहीं दे सकते, तो मना कर दीजिए।", "फ़ीस देना ठीक नहीं है।", "आप 1930 पर शिकायत कर सकते हैं।", "The agent can charge at most Rs 30,000 plus GST.", "The employer must pay."]) assert.ok(!Words.tellsToPay(t), t);
+});
+
+test("one bad line is left out, and the checked ones are still shown", async () => {
+  FakeClient.replies.calculate_limit = { ...LIMIT, currency: "INR", asked: 80000 };
+  const c = fresh(); c.say("80,000 रुपये"); await asked(c, FEE);
+  FakeClient.replies.calculate_limit = LIMIT;
+  const bad = point({ quote: "Ministry of External Affairs, phone 1800 11 3090", hi: "यह एजेंट ठग है।" });
+  const r = c.showAnswer({ summary_hi: "Before You Pay", summary_en: "Before You Pay", points: [point({}), bad, point({ hi: "हद 35,400 रुपये है।", en: "The limit is Rs 35,400." })] });
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(c.answer.points.length, 2); assert.doesNotMatch(JSON.stringify(c.answer), /ठग है/);
+  assert.match(c.answer.summary.hi, /44,600/);
+  assert.equal(fresh().showAnswer({ ...HI, points: [point({}), point({})] }).ok, false, "nothing is shown before a site answers");
 });

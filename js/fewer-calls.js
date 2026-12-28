@@ -35,7 +35,8 @@ export class FewerCalls {
       return last.name === "website_show_answer" && ok ? { text: "shown" } : null;
     }
     if (!names.includes("website_ask_helpers") || !last) return null;
-    if (last.name === "website_show_question" && ok) return { text: "सवाल स्क्रीन पर है।" };
+    if (errand.question) return { text: "सवाल स्क्रीन पर है।" };
+    if (last.name === "website_ask_helpers" && ok && errand.settled() && errand.fallback()) return { text: "जवाब स्क्रीन पर है।" };
     if (last.name === "website_ask_helpers" && ok && errand.answered().length) return { tool: "reader", args: { request: "Explain to the person what the sites answered." } };
     if (last.name === "reader" && errand.answer) return { text: "जवाब स्क्रीन पर है।" };
     return null;

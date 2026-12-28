@@ -18,8 +18,13 @@ export class Words {
     const masked = Words.asciiDigits(String(text))
       .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, hide("[email hidden]"))
       .replace(/[\w.-]{2,}@[a-z]{2,}\b/gi, hide("[UPI ID hidden]"))
-      .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, hide("[PAN hidden]"))
-      .replace(/\b[A-Z]\d{7}\b/g, hide("[passport number hidden]"))
+      .replace(/(?<![/=.-])\b[A-Z]{5}\d{4}[A-Z]\b/gi, hide("[PAN hidden]"))
+      .replace(/(?<![/=.-])\b[A-Z]\d{7}\b/gi, hide("[passport number hidden]"))
+      // "482913 is your OTP": the number comes first. An amount has a sign, a comma or a zero ending.
+      .replace(/(?<![\d,.₹]|₹ |rs\.? ?)\d{4,8}(?!\d|,\d)(\s+(?:(?:is|as|hai|है|your|the|my|aapka|apka|mera|आपका|मेरा|login|verification|one[- ]time)\s+){0,4}(?:OTP|PIN|CVV|MPIN|password|code|ओटीपी|पिन|पासवर्ड|कोड)(?![\p{L}\p{M}]))/giu, (all, after) => (/^\d+000\b/.test(all) ? all : (hidden += 1, `[code hidden]${after}`)))
+      // Shorter account numbers are hidden only straight after a word that says what they are.
+      .replace(/((?:account|a\/c|acct?|खाता|खाते|अकाउंट|एकाउंट)(?:\s*(?:का\s*)?(?:number|no\.?|num|नंबर|नम्बर|संख्या))[\s:.#-]*(?:(?:is|hai|है)[\s:.-]*)?)(?:\d{3,6}(?:[ -]\d{3,6}){1,4}|\d{6,18})(?!\d|,\d)/giu, (all, before) => { hidden += 1; return `${before}[account number hidden]`; })
+      .replace(/((?:account|a\/c|acct?|खाता|अकाउंट|एकाउंट)[\s:#-]{1,3})\d{8,18}(?!\d|,\d)/giu, (all, before) => { hidden += 1; return `${before}[account number hidden]`; })
       .replace(/(?<![\p{L}\p{M}])(OTP|PIN|CVV|MPIN|password|ओटीपी|पिन|पासवर्ड)([^\d\n]{0,12})\d{3,8}(?!\d)/giu, (all, word, gap) => { hidden += 1; return `${word}${gap}[code hidden]`; })
       .replace(/(?<![\d,.])\+?\(?\d(?:[\s().-]{0,2}\d){9,17}(?!\d|,\d)/g, (n) => (Words.isPrivateNumber(n) ? hide("[number hidden]")() : n));
     return { text: masked, hidden };
@@ -82,10 +87,14 @@ export class Words {
    * up. They only say where the person can check.
    */
   static claimsRegistration(text) {
-    const hindi = /(पंजीकृत|पंजीकरण|पंजीयन|रजिस्टर्ड|रजिस्ट्रेशन|लाइसेंस|सत्यापित)[^।,;]{0,25}(नहीं (है|हैं|दिखा|दिया|मिला)|के बिना)/;
+    const word = "(पंजीकृत|पंजीकरण|पंजीयन|रजिस्टर्ड|रजिस्ट्रेशन|लाइसेंस|लाइसेंसी|सत्यापित)";
+    const hindi = new RegExp(`${word}[^।,;]{0,30}(नहीं (है|हैं|था|थी|दिख|दिया|मिल|लग|पाय|पाई|हुआ|रख)|के बिना)|(अपंजीकृत|(ग़ैर|ग़ैर|गैर)[- ]?(पंजीकृत|लाइसेंसी)|बिना (लाइसेंस|पंजीकरण|रजिस्ट्रेशन)( के| वाला| का)?)( एजेंट)? (है|हैं|लगत|दिखत)|(सूची|लिस्ट)[^।,;]{0,20}नहीं (है|हैं|दिख|मिल)|${word} (है|हैं)(?! (या|कि))`);
     const english = /\b(agent|agency|he|she|they|company|recruiter)\b[^.,;]{0,20}\b((is|are|was|has|have)\b[^.,;]{0,12}(\bnot |\bno |\bun)|lacks? )(\w+ )?(registered|registration|licen[cs]ed?|verified)/i;
+    const seems = /\b(((do|does|did|could|can|may|might)( not|n't)|cannot|never) (appear|seem|look|hold|have|show|be|come up)|(is|are|was)n't|(not|n't|never) (found|listed|on|in))\b[^.,;]{0,30}\b(registered|unregistered|registration|licen[cs]ed?|unlicen[cs]ed|verified|unverified|list|register|eMigrate)\b|\b(appears?|seems?|looks?) (to be |to have )?(not |no )?(\w+ )?(un)?(registered|licen[cs]ed?|verified|registration)\b/i;
+    const vouched = /\b(agent|agency|he|she|they|company|recruiter) (is|are) (\w+ )?(registered|licen[cs]ed|verified)\b/i;
     const asks = /(या नहीं|\b(if|whether|unless)\b|अगर|यदि)/i;
-    return text.split(/[।.;]/).some((part) => (hindi.test(part) || english.test(part)) && !asks.test(part));
+    const claims = (part) => [hindi, english, seems, vouched].some((r) => r.test(part)) && !asks.test(part);
+    return text.split(/[।.;]/).some((part) => claims(part) || part.split(",").some(claims));
   }
 
   /** Tell whether a line says the Rs 30,000 limit already includes GST. The law adds GST on top. */
@@ -114,7 +123,16 @@ export class Words {
     const between = "(\\s+(आज|अभी|ही|तुरंत|तुरन्त|जल्दी|जल्द|से|को|उसे|उन्हें|उनको|एजेंट|UPI|कर|भेज|दे|जमा|ट्रांसफर|ट्रांसफ़र))*";
     const order = "\\s+(भेजें|भेजिए|भेजिये|भेजो|भेज दो|दें|दीजिए|दीजिये|दो|चुकाएँ|चुकाएं|चुकाइए|करें|कीजिए|करो)";
     const hindi = new RegExp(money + between + order + "(?=\\s*([।.,;!]|$|और(\\s|$)))");
-    return english.test(text) || hindi.test(text);
+    return english.test(text) || hindi.test(text) || Words.allowsPaying(text);
+  }
+
+  /** Tell whether a line permits paying, such as "you can pay the agent". */
+  static allowsPaying(text) {
+    const english = /\b(you|he|she|they) (can|could|may|might)( \w+)? (send|pay|transfer|deposit)\b(?! (nothing|no\b|attention))|\b(fine|ok|okay|safe|all right|alright|no (problem|harm)|nothing wrong)\b[^.;]{0,12}\b(to (pay|send|transfer)|(in |with )?(paying|sending))\b|\b(paying|sending)\b[^.,;]{0,25}\b(is|are) (fine|ok|okay|safe|all right|alright)\b|\bgo ahead\b[^.;]{0,10}\bpay/i;
+    const money = "(पैसा|पैसे|रुपये|रुपए|रकम|राशि|फीस|शुल्क|भुगतान)";
+    const hindi = new RegExp(`${money}(\\s+(आज|अभी|भी|ही|उसे|उन्हें|एजेंट|को|से|UPI))*\\s+((दे|भेज|चुका|कर|जमा कर|ट्रांसफर कर) (सकते|सकती)|(देना|भेजना|चुकाना|करना) (ठीक|सही|सुरक्षित|ज़रूरी|जरूरी)|(देने|भेजने|करने) में (कोई )?(दिक्कत|हर्ज|परेशानी|खतरा) नहीं)`);
+    const plain = text.normalize("NFD").replace(/\u093C/g, "");
+    return (english.test(text) && !/\b(not|never|n't) (\w+ )?(fine|ok|okay|safe|all right|alright)\b/i.test(text)) || (hindi.test(plain) && !/(ठीक|सही|सुरक्षित|जरूरी) नहीं/.test(plain));
   }
 
   /**

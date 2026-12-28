@@ -102,24 +102,32 @@ export class Helpers {
   }
 
   /**
-   * Contact one site and run one of its shared read functions. The person has agreed.
+   * Contact one site and run one of its shared read functions. The person has agreed. When
+   * the site cannot be reached, it tries once more. A refusal is an answer, so it is final.
    *
-   * :return: {ok, result, ms} or {ok: false, reason}. It never throws and never retries.
+   * :return: {ok, result, ms} or {ok: false, reason}. It never throws.
    */
   async ask(helper, args) {
+    const first = await this.askOnce(helper, args, Helpers.CONNECT_MS, Helpers.ANSWER_MS);
+    if (!first.unreached) return first;
+    // Both tries together must end before the action's own limit of 60 seconds.
+    return this.askOnce(helper, args, Helpers.CONNECT_MS, Helpers.ANSWER_MS / 2);
+  }
+
+  async askOnce(helper, args, connectMs, answerMs) {
     const started = Date.now();
     const client = new this.Client(new URL("bridge/action-bridge.html", helper.base).href, helper.site);
     try {
-      await Helpers.within(client.connect(), Helpers.CONNECT_MS);
-      const live = (await client.request("catalog")).find((f) => f.name === helper.function);
+      await Helpers.within(client.connect(), connectMs);
+      const live = (await Helpers.within(client.request("catalog"), connectMs / 2)).find((f) => f.name === helper.function);
       if (!live) return { ok: false, reason: "This site no longer offers that function." };
       if (live.effect !== "read") return { ok: false, reason: "This function changes something on that site, so it was not run." };
-      const result = await Helpers.within(client.request("execute", { name: helper.function, args, requestId: crypto.randomUUID(), slyData: {} }), Helpers.ANSWER_MS);
+      const result = await Helpers.within(client.request("execute", { name: helper.function, args, requestId: crypto.randomUUID(), slyData: {} }), answerMs);
       if (JSON.stringify(result).length > Helpers.MAX_REPLY_CHARS) return { ok: false, reason: "The answer was too long to read safely." };
       if (result?.ok === false) return { ok: false, reason: `The site refused: ${String(result.reason || "no reason given").slice(0, 200)}` };
       return { ok: true, result, ms: Date.now() - started };
     } catch (error) {
-      return { ok: false, reason: `The site did not answer (${String(error.message || error).slice(0, 120)}).` };
+      return { ok: false, unreached: true, reason: `The site did not answer (${String(error.message || error).slice(0, 120)}).` };
     } finally {
       client.dispose();
     }

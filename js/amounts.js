@@ -53,4 +53,21 @@ export class Amounts {
     close();
     return [...new Set(found.map(Math.round))];
   }
+
+  /**
+   * List every amount the person said, in words or in plain digits. A bare number that is
+   * only part of an amount, such as the 1 in "1 लाख", is not counted.
+   */
+  static said(text) {
+    const inWords = Amounts.find(text);
+    const plain = Words.numbers(text).map(Number).filter((n) => n >= (inWords.length ? 1000 : 1));
+    return [...new Set([...inWords, ...plain])];
+  }
+
+  /** Tell whether an amount is one the person said, or a sum of some of them. */
+  static explains(amount, said) {
+    let sums = new Set([0]);
+    for (const n of said.slice(0, 8)) sums = new Set([...sums, ...[...sums].map((s) => s + n)]);
+    return amount > 0 && sums.has(amount);
+  }
 }

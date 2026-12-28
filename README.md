@@ -63,16 +63,18 @@ Another site's agents run on their own visitor's model and key, as the challenge
 
 These rules are in `js/case.js`, `js/helpers.js` and `js/words.js`. They apply whatever the AI writes.
 
-- Code reads amounts written in Hindi words, such as डेढ़ लाख, and questions a fee that the person did not say.
+- Code reads amounts written in Hindi words, such as डेढ़ लाख. A fee that the person did not say is never sent. The AI gets one chance to correct it, then the page asks the person.
 - Permission covers one exact request and can be used once.
 - The warning at the top comes from the sites' own verdicts, and the strongest warning is shown. If a site finds no signs of fraud, the page says "not proven".
-- Each reason or step must quote the site it came from. The page refuses a quote or a number that is not in that site's answer.
+- The page adds a warning of its own in three cases (`js/own-advice.js`): a fake police call, a message that asks for money when the site found no signs of fraud, and a job in a country the fee check does not cover. Each uses fixed words, quotes a Government of India source, and is marked as the page's own.
+- No line may tell or allow the person to pay, or say whether an agent is registered.
+- Each reason or step must quote the site it came from. The page refuses a quote or a number that is not in that site's answer. It leaves out a line that fails a check, and shows the rest if at least two lines pass.
 - The page runs only the functions that other sites mark as reads.
 
 ## Limits
 
 - The Hindi is written by an AI model. Code checks its numbers and quotes, but cannot check the whole meaning.
-- The page depends on other people's sites. If one does not answer, the page says so.
+- The page depends on other people's sites. If one cannot be reached, the page tries once more. If it still does not answer, the page says so, and for the fee check it shows India's limit.
 - You can add a site that is not on the list. Nobody here has checked such a site, and `guide` reads its descriptions of its own functions. The permission card says that it is unchecked.
 - The agents were tried with Groq's models on a small set of messages: job offers in Hindi, Hinglish and English, a fake police call, money already paid, and a message that told the AI to call the job safe. That is not a measure of how often they are right.
 

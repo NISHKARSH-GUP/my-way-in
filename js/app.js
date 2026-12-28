@@ -240,6 +240,7 @@ export class App {
     return el("article", { className: `sheet card answer ${a.level}` },
       App.verdict(a),
       el("div", {},
+        a.note ? el("p", { className: "note own" }, both(a.note.hi, a.note.en)) : null,
         a.summary ? el("p", { className: "sum" }, both(a.summary.hi, a.summary.en)) : null,
         a.fee ? App.feeBars(a.fee) : null,
         a.plain ? el("p", {}, both("पूरा जवाब हिंदी में नहीं लिखा जा सका। नीचे के लिंक देखिए।", "The full answer could not be written in Hindi. The sites' own links are below.")) : null,
@@ -262,7 +263,7 @@ export class App {
     return el("div", { className: "fee" }, bar("क़ानूनी हद", "Legal limit", limit, "limit"), bar("आपसे माँगे", "They asked you for", asked, asked > limit ? "asked" : ""));
   }
 
-  static aloud(a) { return [a.headline.hi, a.summary?.hi, ...a.points.map((p) => p.hi)].filter(Boolean).join("\n"); }
+  static aloud(a) { return [a.headline.hi, a.note?.hi, a.summary?.hi, ...a.points.map((p) => p.hi)].filter(Boolean).join("\n"); }
 
   /** Show the microphone when the server or the browser can turn speech into text. */
   static async offerMic() {
