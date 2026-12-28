@@ -77,12 +77,43 @@ export class Words {
     return (hindi.test(text) || english.test(text)) && !denied.test(text);
   }
 
-  /** Tell whether a line explains how to pay. "Do not pay" and "before you pay, check" do not. */
+  /**
+   * Tell whether a line claims to know if this agent is registered. No site here looks that
+   * up. They only say where the person can check.
+   */
+  static claimsRegistration(text) {
+    const hindi = /(पंजीकृत|पंजीकरण|पंजीयन|रजिस्टर्ड|रजिस्ट्रेशन|लाइसेंस|सत्यापित)[^।,;]{0,25}(नहीं (है|हैं|दिखा|दिया|मिला)|के बिना)/;
+    const english = /\b(agent|agency|he|she|they|company|recruiter)\b[^.,;]{0,20}\b((is|are|was|has|have)\b[^.,;]{0,12}(\bnot |\bno |\bun)|lacks? )(\w+ )?(registered|registration|licen[cs]ed?|verified)/i;
+    const asks = /(या नहीं|\b(if|whether|unless)\b|अगर|यदि)/i;
+    return text.split(/[।.;]/).some((part) => (hindi.test(part) || english.test(part)) && !asks.test(part));
+  }
+
+  /** Tell whether a line says the Rs 30,000 limit already includes GST. The law adds GST on top. */
+  static includesGst(text) {
+    return /30,?000[^।.;,]{0,25}(GST|जीएसटी)[^।.;,]{0,6}(सहित|समेत|शामिल|मिलाकर)/i.test(text)
+      || /30,?000[^.;]{0,20}(includ\w*|inclusive of)[^.;]{0,6}GST/i.test(text)
+      || /(GST|जीएसटी) (सहित|समेत|मिलाकर)[^।.;]{0,15}30,?000/i.test(text);
+  }
+
+  /**
+   * Correct two habits of the AI's Hindi. It uses the formal word for employer, and it writes
+   * that giving a fee is illegal. The law is against taking one.
+   */
+  static corrected(hi) {
+    return hi.replaceAll("नियोक्ता", "मालिक")
+      .replace(/((?:फ़ीस|फीस|फ़ीस|शुल्क) )देना(?= [\u0917\u095A]\u093C?\u0948\u0930)/g, "$1लेना");
+  }
+
+  /**
+   * Tell whether a line explains how to pay. "Do not pay" and "before you pay, check" do
+   * not. Asking for a receipt counts too, unless the person has already paid. */
   static howToPay(text) {
     const denied = /(\b(not|never|don't|nothing)\b|नहीं|(^|\s)(मत|न)(\s|$))/i;
     const english = /\b(only pay|pay (them |the agent |the fee |it )?(only|by|through|via|using|with)|receipt\b.*\bbefore (you )?pay)/i;
     const hindi = /(पैसे|पैसा|भुगतान|फ़ीस|रक़म).*\sसे\s+(ही\s+)?(दीजिए|दें|दो|कीजिए|करें|चुकाइए|भेजिए)/;
-    return (english.test(text) || hindi.test(text)) && !denied.test(text);
+    const receipt = /(\b(ask|get|take|demand|insist|collect|request)\b.*\breceipt|रसीद.*(माँग|मांग|मांग|लीजिए|लें|ले लो))/i;
+    const paid = /(\balready\b|\byou('ve| have)? paid\b|पहले ही|(दे|कर) (दिए|दिया|दी|चुके))/i;
+    return (english.test(text) || hindi.test(text) || (receipt.test(text) && !paid.test(text))) && !denied.test(text);
   }
 
   /**

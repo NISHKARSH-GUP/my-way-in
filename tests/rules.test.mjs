@@ -136,6 +136,12 @@ test("the formal word for employer is shown as the everyday one", async () => {
   assert.ok(!JSON.stringify([c.answer.summary, c.answer.points[0].hi]).includes("नियोक्ता"));
 });
 
+test("the answer says taking a fee is illegal, never giving one", () => {
+  assert.equal(Words.corrected("UAE में भर्ती फ़ीस देना गैरक़ानूनी है।"), "UAE में भर्ती फ़ीस लेना गैरक़ानूनी है।");
+  assert.equal(Words.corrected("भर्ती शुल्क देना ग़ैरक़ानूनी है।"), "भर्ती शुल्क लेना ग़ैरक़ानूनी है।");
+  assert.equal(Words.corrected("फ़ीस देना ज़रूरी नहीं है।"), "फ़ीस देना ज़रूरी नहीं है।");
+});
+
 test("only a missing required fact is asked, and only once", () => {
   const c = fresh(); c.say("एजेंट 80,000 माँग रहा है");
   const q = { helper: "fee_limit", hi: "किस देश में?", en: "Where?" };
@@ -171,9 +177,19 @@ test("the settings panel changes to Hindi, and wrong lines are corrected in both
   assert.equal(SettingsWords.say("Something new", true), "Something new");
 });
 
+test("an answer cannot claim that the agent is unregistered, because no site looks that up", () => {
+  for (const t of ["दुबई में भी ग़ैरक़ानूनी है; एजेंट पंजीकृत नहीं है, इसलिए भुगतान न करें", "एजेंट के पास लाइसेंस नहीं है।", "और पंजीकरण नहीं दिखा रहा", "The agent is not verified, so do not pay.", "The agent is unregistered.", "The agent has no licence.", "The agent lacks registration."]) assert.ok(Words.claimsRegistration(t), t);
+  for (const t of ["एजेंट पंजीकृत है या नहीं देखें।", "देखें कि एजेंट पंजीकृत है या नहीं।", "लाइसेंस नंबर जाँचिए।", "Check whether the agent is not registered.", "Check the agent on the eMigrate list of registered recruiters.", "The agent gave no company name.", "अगर एजेंट के पास लाइसेंस नहीं है, तो पैसे मत दीजिए।"]) assert.ok(!Words.claimsRegistration(t), t);
+});
+
+test("an answer cannot say that GST is included in the Rs 30,000 limit", () => {
+  for (const t of ["कोई भर्ती एजेंट 30,000 रुपये (GST सहित) से ज़्यादा चार्ज नहीं कर सकता।", "GST सहित 30,000 रुपये", "Rs 30,000 including GST"]) assert.ok(Words.includesGst(t), t);
+  for (const t of ["30,000 रुपये + GST", "सीमा GST सहित 35,400 रुपये है।", "Rs 30,000 plus GST, so Rs 35,400", "30,000 रुपये और GST, यानी GST सहित 35,400 रुपये"]) assert.ok(!Words.includesGst(t), t);
+});
+
 test("below a stop warning no line says how to pay, and the English summary is a real sentence", async () => {
-  for (const t of ["Pay only by digital payment or bank draft.", "Ask for a receipt before paying.", "पैसे सिर्फ़ बैंक ड्राफ़्ट से दीजिए।"]) assert.ok(Words.howToPay(t), t);
-  for (const t of ["Do not pay by UPI.", "Check the licence before you pay.", "पैसे मत दीजिए।", "पैसे देने से पहले लाइसेंस जाँचिए।", "Call 1930 if you paid."]) assert.ok(!Words.howToPay(t), t);
+  for (const t of ["Pay only by digital payment or bank draft.", "Ask for a receipt before paying.", "Ask the agent for a receipt with their name, date and full amount, and verify their licence number on eMigrate before any payment.", "एजेंट से उनका नाम, तारीख और पूरी राशि वाला रसीद माँगें, और भुगतान से पहले eMigrate पर उनका लाइसेंस नंबर जाँचें।", "पैसे सिर्फ़ बैंक ड्राफ़्ट से दीजिए।"]) assert.ok(Words.howToPay(t), t);
+  for (const t of ["Do not pay by UPI.", "Check the licence before you pay.", "पैसे मत दीजिए।", "पैसे देने से पहले लाइसेंस जाँचिए।", "Call 1930 if you paid.", "If you have already paid, ask for a receipt.", "अगर आपने पैसे दे दिए हैं, तो रसीद माँगिए।"]) assert.ok(!Words.howToPay(t), t);
   const c = fresh(); c.say("80,000 रुपये"); await asked(c, FEE);
   assert.equal(c.verdict().level, "stop");
   const quote = Words.flatten(c.results[0].result).find((x) => /[a-z]{4}/i.test(x) && x.length > 12);

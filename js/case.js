@@ -190,9 +190,8 @@ export class Case extends EventTarget {
    */
   showAnswer({ summary_hi, summary_en, points }) {
     const refuse = (reason) => ({ ok: false, reason });
-    // The AI keeps using the formal word for employer. The everyday one fits the same grammar.
-    summary_hi = summary_hi.replaceAll("नियोक्ता", "मालिक");
-    points = points.map((p) => ({ ...p, hi: p.hi.replaceAll("नियोक्ता", "मालिक") }));
+    summary_hi = Words.corrected(summary_hi);
+    points = points.map((p) => ({ ...p, hi: Words.corrected(p.hi) }));
     // Below a warning to stop, a line on how to pay would read as permission to pay.
     if (this.verdict().level === "stop") {
       points = points.filter((p) => !Words.howToPay(p.en) && !Words.howToPay(p.hi));
@@ -216,6 +215,8 @@ export class Case extends EventTarget {
       if (english.length) return refuse(`${name}: the hi text has the English word "${english[0]}". Write it in everyday Hindi, in Devanagari.`);
       const stray = [...Words.strayNumbers(hi, source), ...Words.strayNumbers(en, source)];
       if (stray.length) return refuse(`${name}: ${stray[0]} is not in the source. Copy numbers exactly, in full digits.`);
+      if (Words.claimsRegistration(hi) || Words.claimsRegistration(en)) return refuse(`${name}: no site checked whether this agent is registered or licensed. Say how to check it instead.`);
+      if (Words.includesGst(hi) || Words.includesGst(en)) return refuse(`${name}: the limit is Rs 30,000 plus GST, which makes Rs 35,400. Do not say GST is included in 30,000.`);
       if (Words.vouches(hi) || Words.vouches(en)) return refuse(`${name}: never say that something is safe, real or genuine. No site can prove that.`);
     }
     this.answer = this.buildAnswer({ summary: { hi: summary_hi, en: summary_en }, points: points.map((p) => ({ ...p, site: done.find((r) => r.id === p.result_id).helper.site })) });
