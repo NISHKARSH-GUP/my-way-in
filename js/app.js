@@ -68,7 +68,7 @@ export class App {
         if (!App.case.answer && !App.case.question && !App.case.fallback()) App.message = [reply?.trim() ? el("p", {}, reply.trim()) : App.heading("जवाब नहीं मिला। फिर से कोशिश कीजिए।", "No answer came. Please try again.")];
       }
     } catch (error) {
-      if (!App.case.fallback()) App.message = [App.heading("जवाब नहीं आ सका। थोड़ी देर बाद फिर पूछिए।", "No answer could be fetched. Ask again in a little while."), el("p", { className: "note", lang: "en" }, String(error.message || error).slice(0, 200))];
+      if (!App.case.fallback()) App.message = [App.heading("जवाब नहीं आ सका। थोड़ी देर बाद फिर पूछिए।", "We couldn't get an answer. Try again in a few minutes."), el("p", { className: "note", lang: "en" }, String(error.message || error).slice(0, 200))];
     } finally {
       App.busy = false; App.consent = null;
       App.lock(); App.draw("done");
@@ -177,13 +177,13 @@ export class App {
     const boxes = plans.map((p) => el("input", { type: "checkbox", checked: true, value: p.helper.id }));
     const yes = el("button", { type: "button", className: "big go", onclick: () => finish(boxes.filter((b) => b.checked).map((b) => b.value)) }, both("हाँ, पूछिए", "Yes, ask them"));
     for (const b of boxes) b.addEventListener("change", () => { yes.disabled = !boxes.some((x) => x.checked); });
-    return el("div", { className: "sheet card" }, App.heading("क्या इनसे पूछ लें?", "May I ask these sites?"),
+    return el("div", { className: "sheet card" }, App.heading("क्या इनसे पूछ लें?", "Can we ask these sites?"),
       ...plans.map((p, i) => el("div", { className: "ask" },
         el("label", {}, boxes[i], el("span", {}, p.helper.site, el("span", { className: "host" }, new URL(p.helper.base).host))),
         el("p", {}, both(p.helper.hi, p.helper.what)),
         p.helper.known ? null : el("p", { className: "warn" }, both("यह साइट आपने जोड़ी है। हमने इसे जाँचा नहीं है।", "You added this site. We have not checked it.")),
         el("dl", { className: "sends" }, ...p.sending.map((s) => el("div", { className: s.shown.length > 40 ? "long" : "" }, el("dt", {}, both(s.hi, s.en)), el("dd", {}, s.shown, s.from === "read" ? " *" : null, s.code ? el("i", {}, s.code) : null)))))),
-      el("p", { className: "note" }, both("सिर्फ़ यही भेजा जाएगा। * वाली बात AI ने समझी है। ग़लत हो तो “नहीं” दबाइए।", "Only this will be sent. The AI worked out what is marked *. If it is wrong, press No.")),
+      el("p", { className: "note" }, both("सिर्फ़ यही भेजा जाएगा। * वाली बात AI ने समझी है। ग़लत हो तो “नहीं” दबाइए।", "Only this will be sent. The AI worked out the parts marked *. If one is wrong, press No.")),
       el("div", { className: "row" }, yes, el("button", { type: "button", className: "big", onclick: () => finish([]) }, both("नहीं", "No"))));
   }
 
@@ -225,7 +225,7 @@ export class App {
   static feeBars({ limit, asked }) {
     const rupees = (n) => `₹${n.toLocaleString("en-IN")}`;
     const bar = (hi, en, n, name) => { const d = el("div", { className: name }, el("span", {}, el("span", {}, both(hi, en)), el("b", {}, rupees(n)))); d.style.setProperty("--w", `${Math.round((n / Math.max(limit, asked)) * 100)}%`); return d; };
-    return el("div", { className: "fee" }, bar("क़ानूनी हद", "Legal limit", limit, "limit"), bar("आपसे माँगे", "Asked from you", asked, asked > limit ? "asked" : ""));
+    return el("div", { className: "fee" }, bar("क़ानूनी हद", "Legal limit", limit, "limit"), bar("आपसे माँगे", "They asked you for", asked, asked > limit ? "asked" : ""));
   }
 
   static aloud(a) { return [a.headline.hi, a.summary?.hi, ...a.points.map((p) => p.hi)].filter(Boolean).join("\n"); }
@@ -253,6 +253,6 @@ export class App {
     const out = $("#added");
     out.replaceChildren(both("देख रहे हैं…", "Looking…"));
     const r = await App.case.helpers.addSite(address);
-    out.replaceChildren(r.ok ? both(`${r.site} जुड़ गई।`, `${r.site} added, with ${r.added.length} functions it shares. It is asked only if you allow it.`) : both("यह साइट नहीं जुड़ सकी।", r.reason));
+    out.replaceChildren(r.ok ? both(`${r.site} जुड़ गई।`, `${r.site} added, with ${r.added.length} functions it shares. We ask it only if you allow it.`) : both("यह साइट नहीं जुड़ सकी।", r.reason));
   }
 }

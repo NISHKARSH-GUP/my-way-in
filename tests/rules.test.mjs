@@ -37,7 +37,7 @@ const HI = { summary_hi: "रकम हद से 44,600 रुपये ज़�
 const point = (more) => ({ kind: "reason", result_id: "r1", quote: "An agency may charge at most Rs 30,000 plus GST.", hi: "एजेंट 30,000 रुपये और GST ले सकता है।", en: "At most Rs 30,000 plus GST.", ...more });
 const asked = async (c, asks) => { c.approve(asks, asks.map((a) => a.helper)); return c.askHelpers(asks); };
 
-test("private details are hidden, amounts and links stay", () => {
+test("private details are hidden, but an amount or a link stays", () => {
   const { text } = Words.mask("कॉल 98765 43210 या +91-9876543210, ram.k@okaxis, a@b.com, ABCDE1234F, 1234 5678 9012, ₹1,20,000 दो https://x.in/pay");
   for (const secret of ["43210", "okaxis", "a@b.com", "ABCDE1234F", "5678"]) assert.ok(!text.includes(secret), secret);
   assert.ok(text.includes("₹1,20,000") && text.includes("https://x.in/pay"));

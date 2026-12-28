@@ -1,4 +1,4 @@
-// Real, independent agentic sites, checked by hand. See README.md.
+// Real, independent agentic sites, chosen by hand. See README.md.
 export default {
   "checked": "2026-12-28",
   "note": "Real, independent sites from the public Agentic Websites list. We don't run them. Their owners did nothing to appear here.",

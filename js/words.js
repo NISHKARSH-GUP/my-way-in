@@ -2,7 +2,7 @@
 // numbers and quotes in an answer with the source they came from.
 
 /**
- * Pure text helpers. Nothing here calls a model or the network.
+ * Text helpers. Nothing here calls a model or the network.
  */
 export class Words {
   /**
@@ -48,7 +48,7 @@ export class Words {
   }
 
   /**
-   * Tell whether some words appear in the source, ignoring case, spacing and quote style.
+   * Tell whether some words appear in the source, whatever their case or spacing. Quote marks are ignored too.
    */
   static hasQuote(quote, source) {
     const flat = (s) => String(s).toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/\s+/g, " ").trim();

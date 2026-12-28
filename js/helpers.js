@@ -14,7 +14,7 @@ export class Helpers {
   static MAX_REPLY_CHARS = 60000;
 
   /**
-   * :param directory: The parsed data/helpers.json.
+   * :param directory: The list in data/helpers.js.
    * :param schemas: The input schemas saved with it, by helper id.
    * :param Client: The bridge client class, replaced in tests.
    */

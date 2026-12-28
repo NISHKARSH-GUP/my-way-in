@@ -32,7 +32,7 @@ class SiteActions {
       (a) => c.showQuestion(a));
 
     add("ask_helpers", "irreversible",
-      "Ask up to 3 sites at once. The page first shows the person each site and exactly what would be sent, and they choose. Call website_find_helpers first. Returns only a status for each site. The answers go to the reader agent.",
+      "Ask one, two or three sites at once. The page first shows the person each site and exactly what would be sent, and they choose. Call website_find_helpers first. Returns only a status for each site. The answers go to the reader agent.",
       object({
         asks: {
           type: "array", minItems: 1, maxItems: 3,
