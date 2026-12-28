@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "my_way_in"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

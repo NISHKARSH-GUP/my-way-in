@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>मेरा रास्ता (My Way In)</title>
+<meta name="description" content="Bring a job offer or a strange message in Hindi. My Way In asks the right independent sites, with your permission, and answers in Hindi.">
+<meta name="theme-color" content="#b9d6ea">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffb21a'/%3E%3Cpath d='M9 28c0-7 13-6 13-12S14 12 14 8' fill='none' stroke='%2314245c' stroke-width='4.5' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='5' r='3.4' fill='%2314245c'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/anek-devanagari-wide.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 28c0-7 13-6 13-12S14 12 14 8"/><circle cx="14" cy="5" r="3.4"/></svg><span>मेरा रास्ता<i lang="en">My Way In</i></span></a>
+  <button id="lang" type="button" role="switch" aria-checked="false" lang="en"><span class="knob"></span>English</button>
+</header>
+
+<main>
+  <div class="desk">
+    <div class="left">
+      <div id="hello" class="hello">
+        <h1>पैसे देने से पहले, पूछ लीजिए।<i lang="en">Before you pay, ask.</i></h1>
+        <p>विदेश की नौकरी का संदेश हो या कोई अजीब कॉल, हमें बताइए। हम सही साइटों से पूछकर आसान हिंदी में जवाब देंगे।<i lang="en">A job offer abroad or a strange call: tell us. We ask the right sites and answer in simple Hindi.</i></p>
+      </div>
+      <div id="said"></div>
+    </div>
+    <div class="right">
+      <section id="now" aria-live="polite"></section>
+      <form id="tell" class="letter">
+        <div class="letter-top">
+          <label for="words"><span id="tell-hi"></span><i lang="en" id="tell-en"></i></label>
+          <svg class="postage" viewBox="0 0 62 74" aria-hidden="true"><rect width="62" height="74" fill="#ffb21a"/><rect class="holes" width="62" height="74"/><g transform="translate(13 17) scale(1.15)"><path d="M9 28c0-7 13-6 13-12S14 12 14 8"/><circle cx="14" cy="5" r="3.4"/></g></svg>
+        </div>
+        <textarea id="words" rows="4" maxlength="6000" data-agent-check="input" placeholder="दुबई में नौकरी के लिए 80,000 रुपये माँग रहे हैं…"></textarea>
+        <p id="mic-note" class="note" hidden></p>
+        <div class="acts">
+          <button type="button" id="mic" class="big mic" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.6a8 8 0 0 0 7-7.9Z"/></svg><span><b id="mic-text">बोलिए</b><i lang="en">Speak</i></span></button>
+          <button type="submit" id="send" class="big" data-agent-check="send"><span>पूछिए<i lang="en">Ask</i></span></button>
+        </div>
+      </form>
+      <button type="button" id="example" class="plain"><span>पहले एक उदाहरण देखिए</span><i lang="en">See an example first. No AI key needed.</i></button>
+      <button type="button" id="again" hidden>नई चिट्ठी शुरू कीजिए<i lang="en">Start a new letter</i></button>
+    </div>
+  </div>
+
+  <section class="who" aria-labelledby="who-h">
+    <div class="in">
+      <div>
+        <h2 id="who-h">हम किनसे पूछते हैं<i lang="en">Who we ask</i></h2>
+        <p>ये अलग-अलग लोगों की साइटें हैं। आपकी इजाज़त के बिना किसी को कुछ नहीं भेजा जाता।<i lang="en">These sites belong to different people. Nothing is sent to any of them without your permission.</i></p>
+      </div>
+      <ul id="sites"></ul>
+    </div>
+  </section>
+
+  <section class="set">
+    <div class="in">
+      <details id="ai">
+        <summary>AI की सेटिंग<i lang="en">AI settings, and the agents at work</i></summary>
+        <div class="inside">
+          <p id="assistant-status" role="status" lang="en">Connecting the agents…</p>
+          <div id="agent-app" lang="en">
+            <div data-ns-slot="settings"></div>
+            <div data-ns-slot="agents"></div>
+            <div hidden><div data-ns-slot="header"></div><div data-ns-slot="chat"></div></div>
+          </div>
+        </div>
+      </details>
+      <details>
+        <summary>एक और साइट जोड़िए<i lang="en">Add a site this page was not built for</i></summary>
+        <form id="add" class="inside">
+          <label for="address">साइट का पता<i lang="en">The address of any agentic site. Only its public list of functions is read now.</i></label>
+          <input id="address" type="url" placeholder="https://" required>
+          <button type="submit">जोड़िए<i lang="en">Add</i></button>
+          <p id="added" role="status"></p>
+        </form>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="in">
+    <p>यह पेज सरकारी नहीं है और वकील की जगह नहीं लेता। जवाब दूसरी साइटों से आते हैं, जिन्हें हम नहीं चलाते।<i lang="en">This page is not a government service or a lawyer. Answers come from other sites, which we do not run.</i></p>
+    <p>फ़ोन नंबर, ईमेल, UPI और पहचान नंबर भेजने से पहले छिपा दिए जाते हैं। बाक़ी बात AI कंपनी तक जाती है। यह पेज आपकी बात सहेजता नहीं।<i lang="en">Phone numbers, emails, UPI IDs and ID numbers are hidden before anything is sent. The rest goes to the AI provider. This page does not save what you say.</i></p>
+  </div>
+</footer>
+<noscript>इस पेज के लिए JavaScript चाहिए। This page needs JavaScript.</noscript>
+</body>
+</html>

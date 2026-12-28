@@ -1,0 +1,79 @@
+{
+  "brand": "My Way In",
+  "networks": [
+    {
+      "name": "my_way_in",
+      "front_man": "guide",
+      "hocon": "./my_way_in.network.json",
+      "description": "Bring a job offer or a strange message in Hindi. It asks the right independent sites, with your permission, and answers in Hindi.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "दुबई में गोदाम की नौकरी है, एजेंट 80,000 रुपये माँग रहा है। क्या यह ठीक है?",
+        "मुझे फ़ोन आया कि मेरा आधार ग़लत काम में इस्तेमाल हुआ है और पुलिस आएगी।",
+        "An agent wants Rs 60,000 for a housemaid job in Kuwait. Is that allowed?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls no partner networks. It uses functions that other agentic sites share with everyone, each time after the person agrees."
+  },
+  "agent_mcp": {
+    "protocol": "my-way-in-agent-mcp/v1",
+    "network": "my_way_in",
+    "front_man": "guide",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#14245c"
+  },
+  "linking": {
+    "protocol": "my-way-in-link/v1",
+    "exports": [
+      {
+        "network": "my_way_in",
+        "front_man": "guide",
+        "aliases": [
+          "my_way_in",
+          "guide"
+        ],
+        "url": "my_way_in"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_case",
+      "find_helpers",
+      "show_question",
+      "ask_helpers",
+      "read_results",
+      "show_answer"
+    ]
+  }
+}

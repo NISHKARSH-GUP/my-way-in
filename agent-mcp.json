@@ -1,0 +1,7 @@
+{
+  "protocol": "my-way-in-agent-mcp/v1",
+  "network": "my_way_in",
+  "front_man": "guide",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

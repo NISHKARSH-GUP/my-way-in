@@ -1,0 +1,211 @@
+// One person's errand: what they said, what they allowed, what the sites answered.
+// It has no page and no AI in it, so tests can run all of it.
+import { Helpers } from "./helpers.js";
+import { Words } from "./words.js";
+
+/**
+ * Keeps the state of one errand and enforces the rules the AI must not be trusted with:
+ * consent for each site, verdicts read by code, and answers checked against their source.
+ */
+export class Case extends EventTarget {
+  static MAX_SITES = 3;
+  static MAX_READ = 14000;
+  static RANK = { info: 0, unproven: 1, careful: 2, stop: 3 };
+  static HEADLINES = {
+    unproven: { hi: "पक्का नहीं कह सकते। ठगी का निशान नहीं मिला, पर यह असली होने का सबूत नहीं है।", en: "Not proven. No sign of fraud was found, but that does not prove it is real." },
+    info: { hi: "यह जानकारी मिली।", en: "Here is what we found." },
+  };
+
+  constructor(helpers) {
+    super();
+    this.helpers = helpers;
+    this.reset();
+  }
+
+  reset() {
+    this.said = [];
+    this.results = [];
+    this.question = null;
+    this.answer = null;
+    this.approved = null;
+    this.changed("reset");
+  }
+
+  changed(what) { this.dispatchEvent(new CustomEvent("change", { detail: what })); }
+
+  /**
+   * Record what the person said, with private details hidden. An open question makes it an
+   * answer, so it is never sent to a site as part of their message.
+   *
+   * :return: The text for the agent.
+   */
+  say(raw) {
+    const { text, hidden } = Words.mask(raw);
+    const question = this.question;
+    this.said.push({ text, hidden, question });
+    this.question = null;
+    this.answer = null;
+    this.changed("said");
+    return question ? `Your question was: "${question.en}" My answer: ${text}` : text;
+  }
+
+  /** The person's own message, without their answers to questions. */
+  message() { return this.said.filter((s) => !s.question).map((s) => s.text).join("\n"); }
+
+  /** Everything the person said. */
+  words() { return this.said.map((s) => s.text).join("\n"); }
+
+  /** What the agent reads at the start of a turn. No site's words are in it. */
+  getState() {
+    return {
+      ok: true,
+      person_said: this.said.map((s) => (s.question ? { answer_to: s.question.en, answer: s.text } : { message: s.text })),
+      asked_sites: this.results.map((r) => ({ result_id: r.id, helper: r.helper.id, status: r.status })),
+      answer_shown: Boolean(this.answer),
+    };
+  }
+
+  /**
+   * Put one question on the screen. The next thing the person says answers it.
+   */
+  showQuestion({ hi, en, choices = [] }) {
+    if (!/[\u0900-\u097F]/.test(hi)) return { ok: false, reason: "hi must be in Hindi, in Devanagari letters." };
+    this.question = { hi, en, choices };
+    this.changed("question");
+    return { ok: true, note: "The question is on the screen. End your turn now with an empty or very short reply." };
+  }
+
+  /**
+   * Work out what a request to some sites would send. Contacts nobody.
+   *
+   * :param asks: [{helper, values: [{field, value}]}].
+   * :return: {ok, plans} or {ok: false, reason}.
+   */
+  plan(asks) {
+    if (!this.said.length) return { ok: false, reason: "The person has not said anything yet." };
+    const plans = [];
+    for (const ask of asks) {
+      if (plans.some((p) => p.helper.id === ask.helper)) return { ok: false, reason: `${ask.helper} is listed twice.` };
+      const checked = this.helpers.check(ask.helper, ask.values.map((v) => (v.value === "@message" ? { ...v, value: this.message() || this.words() } : v)), this.words());
+      if (!checked.ok) return checked;
+      plans.push(checked);
+    }
+    return { ok: true, plans };
+  }
+
+  /** Remember which sites the person allowed, for exactly this request and only once. */
+  approve(asks, ids) { this.approved = { key: JSON.stringify(asks), ids: new Set(ids) }; }
+
+  /**
+   * Contact the sites the person allowed, all at once. The agent that called this gets only
+   * a status for each. The answers wait here for the reader agent.
+   */
+  async askHelpers(asks) {
+    const approved = this.approved;
+    this.approved = null;
+    if (!approved || approved.key !== JSON.stringify(asks)) return { ok: false, reason: "The person has not allowed this request." };
+    const planned = this.plan(asks);
+    if (!planned.ok) return planned;
+    const errand = this.said;
+    this.answer = null;
+    const rows = planned.plans.map((plan) => {
+      if (!approved.ids.has(plan.helper.id)) return { helper: plan.helper.id, status: "not_allowed" };
+      const row = { id: `r${this.results.length + 1}`, helper: plan.helper, sending: plan.sending, args: plan.args, status: "asking" };
+      this.results.push(row);
+      return row;
+    });
+    this.changed("asking");
+    await Promise.all(rows.filter((r) => r.id).map(async (row) => {
+      const reply = await this.helpers.ask(row.helper, row.args);
+      if (this.said !== errand) return; // The person started again.
+      Object.assign(row, { status: reply.ok ? "answered" : "no_answer", result: reply.result, reason: reply.reason, ms: reply.ms });
+      row.verdict = reply.ok ? Helpers.verdict(row.helper, reply.result) : null;
+      this.changed("answered");
+    }));
+    return { ok: true, sites: rows.map((r) => ({ helper: r.helper.id || r.helper, status: r.status, ...(r.id ? { result_id: r.id } : {}) })) };
+  }
+
+  answered() { return this.results.filter((r) => r.status === "answered"); }
+
+  /** The strongest warning any site gave. One site's "no signs" never cancels it. */
+  verdict() {
+    let top = null;
+    for (const r of this.answered()) if (!top || Case.RANK[r.verdict.level] > Case.RANK[top.level]) top = r.verdict;
+    return top || { level: "info" };
+  }
+
+  /** What the reader agent reads: the sites' own words. */
+  readResults() {
+    if (!this.results.length) return { ok: false, reason: "No site has been asked yet." };
+    return {
+      ok: true,
+      person_said: this.words(),
+      verdict_shown_by_page: this.verdict().level,
+      results: this.results.map((r) => {
+        const text = r.result ? JSON.stringify(r.result) : "";
+        return {
+          result_id: r.id, site: r.helper.site, status: r.status,
+          ...(r.reason ? { reason: r.reason } : {}),
+          ...(r.result ? (text.length > Case.MAX_READ ? { answer_text: text.slice(0, Case.MAX_READ), cut: true } : { answer: r.result }) : {}),
+        };
+      }),
+    };
+  }
+
+  /**
+   * Put the answer on the screen, after checking every line against the site it came from.
+   *
+   * :param answer: {summary_hi, summary_en, points: [{kind, result_id, quote, hi, en}]}.
+   */
+  showAnswer({ summary_hi, summary_en, points }) {
+    const refuse = (reason) => ({ ok: false, reason });
+    const done = this.answered();
+    if (!done.length) return refuse("No site has answered, so there is nothing to show.");
+    const everything = `${this.words()}\n${done.map((r) => Words.flatten(r.result).join("\n")).join("\n")}`;
+    const lines = [["summary", summary_hi, summary_en, everything]];
+    for (const [i, p] of points.entries()) {
+      const row = done.find((r) => r.id === p.result_id);
+      if (!row) return refuse(`Point ${i + 1}: ${p.result_id} is not an answered result.`);
+      const source = Words.flatten(row.result).join("\n");
+      if (!Words.hasQuote(p.quote, source)) return refuse(`Point ${i + 1}: the quote is not in ${p.result_id}. Copy a sentence from it exactly.`);
+      lines.push([`Point ${i + 1}`, p.hi, p.en, `${source}\n${this.words()}`]);
+    }
+    for (const [name, hi, en, source] of lines) {
+      if (!/[\u0900-\u097F]/.test(hi)) return refuse(`${name}: the hi text must be in Hindi, in Devanagari letters.`);
+      const stray = [...Words.strayNumbers(hi, source), ...Words.strayNumbers(en, source)];
+      if (stray.length) return refuse(`${name}: ${stray[0]} is not in the source. Copy numbers exactly, in full digits.`);
+      if (Words.vouches(hi) || Words.vouches(en)) return refuse(`${name}: never say that something is safe, real or genuine. No site can prove that.`);
+    }
+    this.answer = this.buildAnswer({ summary: { hi: summary_hi, en: summary_en }, points: points.map((p) => ({ ...p, site: done.find((r) => r.id === p.result_id).helper.site })) });
+    this.changed("answer");
+    return { ok: true, note: "The answer is on the screen. Reply only: shown." };
+  }
+
+  buildAnswer({ summary = null, points = [] }) {
+    const verdict = this.verdict();
+    const links = [];
+    for (const r of this.answered()) for (const l of Helpers.links(r.helper, r.result)) if (!links.some((x) => x.href === l.href)) links.push({ ...l, site: r.helper.site });
+    return {
+      level: verdict.level,
+      headline: verdict.hi ? { hi: verdict.hi, en: verdict.en } : Case.HEADLINES[verdict.level],
+      summary, points, links, fee: this.fee(),
+    };
+  }
+
+  /** The legal limit and the amount asked, straight from the site's own figures. */
+  fee() {
+    const r = this.answered().find((x) => x.helper.id === "fee_limit")?.result;
+    return r?.currency === "INR" && r.limit > 0 && r.asked > 0 ? { limit: r.limit, asked: r.asked } : null;
+  }
+
+  /**
+   * When the AI showed nothing usable, still give the sites' verdicts and links. Code alone
+   * writes this.
+   */
+  fallback() {
+    if (this.answer || this.question || !this.answered().length) return false;
+    this.answer = { ...this.buildAnswer({}), plain: true };
+    this.changed("answer");
+    return true;
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "protocol": "my-way-in-link/v1",
+  "exports": [
+    {
+      "network": "my_way_in",
+      "front_man": "guide",
+      "aliases": [
+        "my_way_in",
+        "guide"
+      ],
+      "url": "my_way_in"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
