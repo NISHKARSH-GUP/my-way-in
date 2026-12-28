@@ -173,6 +173,12 @@ export class Case extends EventTarget {
     // The AI keeps using the formal word for employer. The everyday one fits the same grammar.
     summary_hi = summary_hi.replaceAll("नियोक्ता", "मालिक");
     points = points.map((p) => ({ ...p, hi: p.hi.replaceAll("नियोक्ता", "मालिक") }));
+    // Below a warning to stop, a line on how to pay would read as permission to pay.
+    if (this.verdict().level === "stop") {
+      points = points.filter((p) => !Words.howToPay(p.en) && !Words.howToPay(p.hi));
+      if (!points.length || Words.howToPay(summary_en) || Words.howToPay(summary_hi)) return refuse("The page tells the person to stop, so do not explain how to pay. Say why to stop and what to do now.");
+    }
+    if ((summary_en.match(/[A-Za-z]+/g) || []).length < 3 || this.results.some((r) => r.helper.site === summary_en.trim())) return refuse("summary_en must say the same as summary_hi, in a full English sentence.");
     const done = this.answered();
     if (!done.length) return refuse("No site has answered, so there is nothing to show.");
     const everything = `${this.words()}\n${done.map((r) => Words.flatten(r.result).join("\n")).join("\n")}`;

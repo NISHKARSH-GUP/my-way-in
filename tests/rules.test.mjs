@@ -167,6 +167,22 @@ test("the settings panel changes to Hindi, and wrong lines are corrected in both
   assert.equal(SettingsWords.say("Something new", true), "Something new");
 });
 
+test("below a stop warning no line says how to pay, and the English summary is a real sentence", async () => {
+  for (const t of ["Pay only by digital payment or bank draft.", "Ask for a receipt before paying.", "पैसे सिर्फ़ बैंक ड्राफ़्ट से दीजिए।"]) assert.ok(Words.howToPay(t), t);
+  for (const t of ["Do not pay by UPI.", "Check the licence before you pay.", "पैसे मत दीजिए।", "पैसे देने से पहले लाइसेंस जाँचिए।", "Call 1930 if you paid."]) assert.ok(!Words.howToPay(t), t);
+  const c = fresh(); c.say("80,000 रुपये"); await asked(c, FEE);
+  assert.equal(c.verdict().level, "stop");
+  const quote = Words.flatten(c.results[0].result).find((x) => /[a-z]{4}/i.test(x) && x.length > 12);
+  const point = { kind: "step", result_id: "r1", quote, hi: "रुक जाइए।", en: "Stop and check the agent." };
+  const pay = { ...point, hi: "पैसे सिर्फ़ बैंक से दीजिए।", en: "Pay only by bank draft." };
+  const answer = { summary_hi: "अभी रुक जाइए।", summary_en: "Stop for now and check the agent.", points: [pay, point] };
+  assert.equal(c.showAnswer({ ...answer, summary_en: "Before You Pay" }).ok, false);
+  assert.equal(c.showAnswer({ ...answer, points: [pay] }).ok, false);
+  const r = c.showAnswer(answer);
+  assert.equal(r.ok, true, r.reason);
+  assert.deepEqual(c.answer.points.map((p) => p.en), [point.en]);
+});
+
 test("a refused model call waits as long as the provider asks, then goes through", async () => {
   let calls = 0; const waits = [];
   const busy = (text) => new Response(text, { status: 429 });

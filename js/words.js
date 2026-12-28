@@ -77,6 +77,14 @@ export class Words {
     return (hindi.test(text) || english.test(text)) && !denied.test(text);
   }
 
+  /** Tell whether a line explains how to pay. "Do not pay" and "before you pay, check" do not. */
+  static howToPay(text) {
+    const denied = /(\b(not|never|don't|nothing)\b|नहीं|(^|\s)(मत|न)(\s|$))/i;
+    const english = /\b(only pay|pay (them |the agent |the fee |it )?(only|by|through|via|using|with)|receipt\b.*\bbefore (you )?pay)/i;
+    const hindi = /(पैसे|पैसा|भुगतान|फ़ीस|रक़म).*\sसे\s+(ही\s+)?(दीजिए|दें|दो|कीजिए|करें|चुकाइए|भेजिए)/;
+    return (english.test(text) || hindi.test(text)) && !denied.test(text);
+  }
+
   /**
    * Find English words left in a Hindi sentence. Names, web addresses and short forms such
    * as GST or OTP are fine: they start with a capital letter or contain a dot.
