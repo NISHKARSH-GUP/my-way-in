@@ -1,6 +1,6 @@
-// Hindi speech in and out, with what the browser already has.
+// Hindi or English speech in, and Hindi speech out, with what the browser already has.
 /**
- * Listens in Hindi and reads Hindi aloud. Some browsers send the sound to their maker's
+ * Listens in one language at a time, as browsers do, and reads Hindi aloud. Some browsers send the sound to their maker's
  * servers to turn it into text, so the page says so before the first use.
  */
 export class Voice {
@@ -8,11 +8,16 @@ export class Voice {
 
   static hindiVoice() { return (globalThis.speechSynthesis?.getVoices() || []).find((v) => v.lang.replace("_", "-").startsWith("hi")); }
 
-  /** Start listening. Returns a function that stops. */
-  static listen({ onText, onEnd }) {
+  /**
+   * Start listening.
+   *
+   * :param lang: "hi-IN" or "en-IN".
+   * :return: A function that stops.
+   */
+  static listen({ lang, onText, onEnd }) {
     const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
     const r = new Recognition();
-    r.lang = "hi-IN"; r.interimResults = true; r.continuous = true;
+    r.lang = lang; r.interimResults = true; r.continuous = true;
     let problem = null;
     r.onresult = (e) => onText(Array.from(e.results, (x) => x[0].transcript).join(" ").trim());
     r.onerror = (e) => { problem = e.error; };

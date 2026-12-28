@@ -1,6 +1,6 @@
 # मेरा रास्ता (My Way In)
 
-My Way In is a web page for people in India who get a job offer abroad, or a strange call or message, and want to check it before they pay. They speak or paste it in Hindi. The page asks independent websites that can check it, then gives one answer in Hindi, with English underneath if wanted.
+My Way In is a web page for people in India who get a job offer abroad, or a strange call or message, and want to check it before they pay. They speak, type or paste it in Hindi or English. The page asks independent websites that can check it, then gives one answer in Hindi, with English underneath if wanted.
 
 For example, an agent asks for ₹80,000 for a warehouse job in Dubai. One site compares the fee with the legal limit in India. Another looks for signs of a job scam in the message. The person sees a warning to stop, the reasons, and what to do next.
 

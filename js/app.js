@@ -36,7 +36,7 @@ export class App {
     $("#add").addEventListener("submit", (e) => { e.preventDefault(); App.addSite($("#address").value); });
     App.english(localStorage.getItem("english") ? localStorage.getItem("english") === "yes" : !navigator.language.startsWith("hi"));
     $("#lang").addEventListener("click", () => { const on = !document.body.classList.contains("en"); localStorage.setItem("english", on ? "yes" : "no"); App.english(on); });
-    if (Voice.canListen()) { $("#mic").hidden = false; $("#mic").addEventListener("click", () => App.listen()); }
+    if (Voice.canListen()) { $("#mic").hidden = false; $("#mic").addEventListener("click", () => App.listen()); App.speakIn(); }
     const sites = new Map();
     for (const h of directory.helpers) sites.set(h.base, [...(sites.get(h.base) || []), h]);
     $("#sites").append(...[...sites].map(([base, hs]) => el("li", {}, el("a", { href: base, target: "_blank", rel: "noopener noreferrer" }, hs[0].site), el("div", {}, both(`${hs[0].hi}।`, hs[0].what)))));
@@ -261,6 +261,15 @@ export class App {
 
   static aloud(a) { return [a.headline.hi, a.summary?.hi, ...a.points.map((p) => p.hi)].filter(Boolean).join("\n"); }
 
+  /** Let the person choose the language they speak, and remember it. */
+  static speakIn() {
+    $("#speak-in").hidden = false;
+    for (const choice of document.querySelectorAll("#speak-in input")) {
+      choice.checked = choice.value === (localStorage.getItem("speak") || "hi-IN");
+      choice.addEventListener("change", () => { localStorage.setItem("speak", choice.value); App.stopListening?.(); });
+    }
+  }
+
   static listen() {
     if (App.stopListening) { App.stopListening(); return; }
     Voice.quiet();
@@ -270,6 +279,7 @@ export class App {
     $("#mic").classList.add("on"); $("#mic-text").textContent = "रुकिए";
     App.spoke = true;
     App.stopListening = Voice.listen({
+      lang: $("#speak-in input:checked").value,
       onText: (t) => { $("#words").value = t; },
       onEnd: (problem) => {
         App.stopListening = null;

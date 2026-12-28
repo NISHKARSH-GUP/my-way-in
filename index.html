@@ -39,6 +39,11 @@
           <button type="button" id="mic" class="big mic" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.6a8 8 0 0 0 7-7.9Z"/></svg><span><b id="mic-text">बोलिए</b><i lang="en">Speak</i></span></button>
           <button type="submit" id="send" class="big" data-agent-check="send"><span>पूछिए<i lang="en">Ask</i></span></button>
         </div>
+        <fieldset id="speak-in" class="speak-in" hidden>
+          <legend>किस भाषा में बोलेंगे?<i lang="en">Which language will you speak?</i></legend>
+          <label><input type="radio" name="speak" value="hi-IN" checked><span>हिंदी</span></label>
+          <label><input type="radio" name="speak" value="en-IN"><span lang="en">English</span></label>
+        </fieldset>
       </form>
       <button type="button" id="example" class="plain"><span>पहले एक उदाहरण देखिए</span><i lang="en">See an example first. No AI key needed.</i></button>
       <p id="key-line" class="note" hidden></p>
