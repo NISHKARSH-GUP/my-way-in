@@ -105,15 +105,32 @@ export class Words {
   }
 
   /**
+   * Tell whether a line tells the person to send money. The AI once repeated the agent's
+   * "send the money today" as if it were this page's own advice.
+   */
+  static tellsToPay(text) {
+    const english = /(^|[.;:!]\s*|,\s*(and |then |so )?|\b(please|just|you (should|must|need to|have to|can|may)) )(send|pay|transfer|deposit|hand over)\b(?! (nothing|no\b|attention))/i;
+    const money = "(पैसा|पैसे|पैसों|रुपये|रुपए|रुपया|रकम|रक़म|रक़म|राशि|फ़ीस|फ़ीस|फीस|शुल्क|भुगतान)";
+    const between = "(\\s+(आज|अभी|ही|तुरंत|तुरन्त|जल्दी|जल्द|से|को|उसे|उन्हें|उनको|एजेंट|UPI|कर|भेज|दे|जमा|ट्रांसफर|ट्रांसफ़र))*";
+    const order = "\\s+(भेजें|भेजिए|भेजिये|भेजो|भेज दो|दें|दीजिए|दीजिये|दो|चुकाएँ|चुकाएं|चुकाइए|करें|कीजिए|करो)";
+    const hindi = new RegExp(money + between + order + "(?=\\s*([।.,;!]|$|और(\\s|$)))");
+    return english.test(text) || hindi.test(text);
+  }
+
+  /**
    * Tell whether a line explains how to pay. "Do not pay" and "before you pay, check" do
-   * not. Asking for a receipt counts too, unless the person has already paid. */
+   * not. Asking for a receipt counts too, unless the line first says that they have paid.
+   */
   static howToPay(text) {
     const denied = /(\b(not|never|don't|nothing)\b|नहीं|(^|\s)(मत|न)(\s|$))/i;
     const english = /\b(only pay|pay (them |the agent |the fee |it )?(only|by|through|via|using|with)|receipt\b.*\bbefore (you )?pay)/i;
     const hindi = /(पैसे|पैसा|भुगतान|फ़ीस|रक़म).*\sसे\s+(ही\s+)?(दीजिए|दें|दो|कीजिए|करें|चुकाइए|भेजिए)/;
     const receipt = /(\b(ask|get|take|demand|insist|collect|request)\b.*\breceipt|रसीद.*(माँग|मांग|मांग|लीजिए|लें|ले लो))/i;
     const paid = /(\balready\b|\byou('ve| have)? paid\b|पहले ही|(दे|कर) (दिए|दिया|दी|चुके))/i;
-    return (english.test(text) || hindi.test(text) || (receipt.test(text) && !paid.test(text))) && !denied.test(text);
+    const found = receipt.exec(text);
+    // "If you have paid, ask for a receipt" is fine. "Ask for a receipt, and if you have paid, call" is not.
+    if (found && !paid.test(text.slice(0, found.index + found[0].length)) && !/\b(not|never|don't)\b/i.test(text.slice(0, found.index))) return true;
+    return (english.test(text) || hindi.test(text)) && !denied.test(text);
   }
 
   /**

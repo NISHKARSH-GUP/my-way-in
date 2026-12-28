@@ -187,8 +187,17 @@ test("an answer cannot say that GST is included in the Rs 30,000 limit", () => {
   for (const t of ["30,000 रुपये + GST", "सीमा GST सहित 35,400 रुपये है।", "Rs 30,000 plus GST, so Rs 35,400", "30,000 रुपये और GST, यानी GST सहित 35,400 रुपये"]) assert.ok(!Words.includesGst(t), t);
 });
 
+test("the page never tells the person to send money", async () => {
+  for (const t of ["पैसा आज ही भेजें", "Send the money today", "आज ही पैसे भेज दीजिए।", "एजेंट को रोकिए, फ़ीस तुरंत दें।", "भुगतान करें।", "You should pay now.", "Check the licence, then pay the agent."]) assert.ok(Words.tellsToPay(t), t);
+  for (const t of ["पैसे मत भेजिए।", "भुगतान न करें और 1930 पर कॉल करें।", "फ़ीस न दें।", "एजेंट आज ही पैसे भेजने को कह रहा है।", "The agent wants you to send the money today.", "Do not send money.", "Do not send the money by UPI now.", "Before you pay, check the licence.", "If you have already paid, call 1930.", "In the UAE, the employer must pay recruitment costs.", "Stop, pay nothing.", "पैसे माँगने वाले की शिकायत करें।", "पैसे देने से पहले लाइसेंस जाँचें।"]) assert.ok(!Words.tellsToPay(t), t);
+  const c = fresh(); c.say("80,000 रुपये"); await asked(c, FEE);
+  const quote = Words.flatten(c.results[0].result).find((x) => /[a-z]{4}/i.test(x) && x.length > 12);
+  const points = [{ kind: "step", result_id: "r1", quote, hi: "रुक जाइए।", en: "Stop and check the agent." }];
+  assert.equal(c.showAnswer({ summary_hi: "पैसा आज ही भेजें", summary_en: "Send the money today", points }).ok, false);
+});
+
 test("below a stop warning no line says how to pay, and the English summary is a real sentence", async () => {
-  for (const t of ["Pay only by digital payment or bank draft.", "Ask for a receipt before paying.", "Ask the agent for a receipt with their name, date and full amount, and verify their licence number on eMigrate before any payment.", "एजेंट से उनका नाम, तारीख और पूरी राशि वाला रसीद माँगें, और भुगतान से पहले eMigrate पर उनका लाइसेंस नंबर जाँचें।", "पैसे सिर्फ़ बैंक ड्राफ़्ट से दीजिए।"]) assert.ok(Words.howToPay(t), t);
+  for (const t of ["Pay only by digital payment or bank draft.", "Ask for a receipt before paying.", "Verify the licence on eMigrate, demand a receipt, and if you have paid, contact the helpline 1930 immediately.", "लाइसेंस eMigrate पर देखें, रसीद माँगें, और अगर पैसा भेज दिया है तो तुरंत 1930 पर कॉल करें।", "Ask the agent for a receipt with their name, date and full amount, and verify their licence number on eMigrate before any payment.", "एजेंट से उनका नाम, तारीख और पूरी राशि वाला रसीद माँगें, और भुगतान से पहले eMigrate पर उनका लाइसेंस नंबर जाँचें।", "पैसे सिर्फ़ बैंक ड्राफ़्ट से दीजिए।"]) assert.ok(Words.howToPay(t), t);
   for (const t of ["Do not pay by UPI.", "Check the licence before you pay.", "पैसे मत दीजिए।", "पैसे देने से पहले लाइसेंस जाँचिए।", "Call 1930 if you paid.", "If you have already paid, ask for a receipt.", "अगर आपने पैसे दे दिए हैं, तो रसीद माँगिए।"]) assert.ok(!Words.howToPay(t), t);
   const c = fresh(); c.say("80,000 रुपये"); await asked(c, FEE);
   assert.equal(c.verdict().level, "stop");

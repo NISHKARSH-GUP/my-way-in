@@ -192,6 +192,8 @@ export class Case extends EventTarget {
     const refuse = (reason) => ({ ok: false, reason });
     summary_hi = Words.corrected(summary_hi);
     points = points.map((p) => ({ ...p, hi: Words.corrected(p.hi) }));
+    points = points.filter((p) => !Words.tellsToPay(p.en) && !Words.tellsToPay(p.hi));
+    if (!points.length || Words.tellsToPay(summary_en) || Words.tellsToPay(summary_hi)) return refuse("This page never tells anyone to send money. If the agent demands it, say that the agent demands it. Say what the person should do instead.");
     // Below a warning to stop, a line on how to pay would read as permission to pay.
     if (this.verdict().level === "stop") {
       points = points.filter((p) => !Words.howToPay(p.en) && !Words.howToPay(p.hi));
