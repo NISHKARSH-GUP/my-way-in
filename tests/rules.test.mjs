@@ -12,6 +12,7 @@ import { Helpers } from "../js/helpers.js";
 import { Words } from "../js/words.js";
 import { App } from "../js/app.js";
 import { FewerCalls } from "../js/fewer-calls.js";
+import { registerActions as shareWithSites } from "../bridge/bridge-actions.js";
 import { SettingsWords } from "../js/settings-words.js";
 import { Patience } from "../js/patience.js";
 import { registerActions } from "../site-actions.js";
@@ -181,6 +182,19 @@ test("below a stop warning no line says how to pay, and the English summary is a
   const r = c.showAnswer(answer);
   assert.equal(r.ok, true, r.reason);
   assert.deepEqual(c.answer.points.map((p) => p.en), [point.en]);
+});
+
+test("other sites get two reads, and the masking one keeps what a scam check needs", () => {
+  const shared = new Map(); shareWithSites({ register: (a) => shared.set(a.name, a) });
+  assert.deepEqual([...shared.keys()], ["find_helpers", "hide_private_details"]);
+  for (const a of shared.values()) { assert.equal(a.effect, "read"); assert.deepEqual(a.callerOrigins, ["*"]); }
+  const r = shared.get("hide_private_details").execute({ text: "9876543210 पर 80,000 भेजो, UPI ram@ybl, OTP 482913, https://x.in/a" });
+  assert.equal(r.hidden_count, 3);
+  assert.ok(r.text.includes("80,000") && r.text.includes("https://x.in/a"));
+  assert.doesNotMatch(r.text, /9876543210|ram@ybl|482913/);
+  const started = Date.now();
+  for (const c of ["a", "1", "1 ", "a.", "९", "OTP "]) shared.get("hide_private_details").execute({ text: c.repeat(8000).slice(0, 8000) });
+  assert.ok(Date.now() - started < 2000, "a long message must not freeze the caller's page");
 });
 
 test("a refused model call waits as long as the provider asks, then goes through", async () => {

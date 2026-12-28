@@ -49,6 +49,15 @@ In Render, choose New, then Blueprint, and pick this repository. Render reads `r
 
 Splitting the work this way limits what a hostile answer can do: the agent that reads it cannot send anything.
 
+## What other sites can use
+
+Any agentic site can call two functions here, through `bridge/action-bridge.html`. Both only read, use no AI and need no key.
+
+- `find_helpers` lists checked sites for one kind of errand, with what each does and the inputs it needs.
+- `hide_private_details` hides private details in a message written in Hindi or English: phone numbers, Aadhaar, PAN, passport and bank account numbers, UPI IDs, emails, OTPs. It keeps amounts, dates and links. It works in the visitor's browser, so the message does not reach this site's server.
+
+Another site's agents run on their own visitor's model and key, as the challenge describes. This site's AI key works only for its own page.
+
 ## Checks made by code
 
 These rules are in `js/case.js`, `js/helpers.js` and `js/words.js`. They apply whatever the AI writes.
