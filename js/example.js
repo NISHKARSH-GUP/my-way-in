@@ -15,7 +15,7 @@ export class Example {
     const said = c.said.at(-1);
     const country = Example.COUNTRIES[said.text];
     if (!country) {
-      c.showQuestion({ hi: "नौकरी किस देश में है?", en: "Which country is the job in?", choices: Object.entries(Example.COUNTRIES).map(([hi, [, en]]) => ({ hi, en })) });
+      c.ask({ hi: "नौकरी किस देश में है?", en: "Which country is the job in?", choices: Object.entries(Example.COUNTRIES).map(([hi, [, en]]) => ({ hi, en })) });
       return;
     }
     const asks = [
@@ -23,7 +23,7 @@ export class Example {
       { helper: "offer_check", values: [{ field: "text", value: `Warehouse job in ${country[1]}. The agent says send Rs 80,000 by UPI today, only then the visa will be confirmed. There will be no interview. Few seats left.` }, { field: "language", value: "en" }] },
     ];
     if (!await this.askPermission(asks)) {
-      c.showQuestion({ hi: "ठीक है, किसी से नहीं पूछा। फिर से देखना है?", en: "All right, nobody was asked. Look again?", choices: [{ hi: said.text, en: country[1] }] });
+      c.ask({ hi: "ठीक है, किसी से नहीं पूछा। फिर से देखना है?", en: "All right, nobody was asked. Look again?", choices: [{ hi: said.text, en: country[1] }] });
       return;
     }
     await c.askHelpers(asks);

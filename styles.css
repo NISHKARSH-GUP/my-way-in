@@ -84,7 +84,7 @@ textarea:focus-visible { outline: none; } .letter:focus-within { box-shadow: 0 0
 .letter:has(textarea:placeholder-shown) .mic:not(.on), .letter:not(:has(textarea:placeholder-shown)) #send, .mic[hidden] + #send { background: var(--marigold); }
 .en .acts i { color: var(--ink); }
 .mic.on { background: var(--ink); color: #fff; } .en .mic.on i { color: #fff; }
-#example { margin-top: 16px; } #again { margin-top: 24px; }
+#example { margin-top: 16px; } #key-line { margin-top: 14px; color: var(--ink); } #key-line .plain { min-height: 44px; font-size: 1.05rem; padding: 6px 0; } .busy #key-line { display: none; } #again { margin-top: 24px; }
 
 /* What the person said, now posted. */
 .sheet { padding: 20px 22px; }

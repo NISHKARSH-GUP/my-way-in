@@ -11,6 +11,8 @@ import { Case } from "../js/case.js";
 import { Helpers } from "../js/helpers.js";
 import { Words } from "../js/words.js";
 import { App } from "../js/app.js";
+import { FewerCalls } from "../js/fewer-calls.js";
+import { Patience } from "../js/patience.js";
 import { registerActions } from "../site-actions.js";
 import directory from "../data/helpers.js";
 import schemas from "../data/schemas.js";
@@ -67,13 +69,12 @@ test("the guide gets a status, never a site's words, and wrong fields are refuse
   const c = fresh(); c.say("80,000 रुपये");
   const r = await asked(c, FEE);
   assert.deepEqual(r, { ok: true, sites: [{ helper: "fee_limit", status: "answered", result_id: "r1" }] });
-  assert.ok(!JSON.stringify(c.getState()).includes("GST"));
   for (const bad of [{ to: "XX" }, { asked: "बहुत" }, { nope: "1" }]) assert.equal(c.plan([{ helper: "fee_limit", values: v({ from: "IN", to: "AE", job: "general", asked: "1", ...bad }) }]).ok, false);
   assert.match(c.plan([{ helper: "fee_limit", values: v({ from: "IN" }) }]).reason, /needs "to"/);
 });
 
 test("the card marks what the AI worked out, and an answer to a question is not sent as the message", () => {
-  const c = fresh(); c.say("एजेंट 80,000 रुपये माँग रहा है"); c.showQuestion({ hi: "किस देश में?", en: "Where?" }); c.say("दुबई");
+  const c = fresh(); c.say("एजेंट 80,000 रुपये माँग रहा है"); c.showQuestion({ helper: "fee_limit", field: "to", hi: "किस देश में?", en: "Where?" }); c.say("दुबई");
   const { plans } = c.plan([...FEE, ...MESSAGE]);
   const from = Object.fromEntries(plans[0].sending.map((s) => [s.field, s.from]));
   assert.equal(from.asked, "said"); assert.equal(from.to, "read");
@@ -90,6 +91,8 @@ test("invented numbers and quotes, and vouching, are refused", async () => {
   assert.match(show({}, { summary_hi: "यह नौकरी असली है।" }).reason, /never say/);
   assert.match(show({}, { summary_en: "This offer looks genuine." }).reason, /never say/);
   assert.match(show({ hi: "At most 30,000" }).reason, /Hindi/);
+  assert.match(show({ hi: "यह illegal है।" }).reason, /illegal/);
+  assert.deepEqual(Words.englishIn("eMigrate या cybercrime.gov.in पर GST, OTP और WhatsApp देखिए"), []);
   assert.equal(show({}).ok, true);
   assert.equal(c.answer.level, "stop");
 });
@@ -101,6 +104,66 @@ test("one site's 'no signs' never cancels another's warning, and alone is 'not p
   assert.equal(c.verdict().level, "stop");
   assert.equal(c.fallback(), true, "without the AI, the page still gives the warning");
   assert.match(c.answer.headline.hi, /रुकिए/);
+});
+
+test("private numbers are hidden, but amounts and dates stay", () => {
+  for (const t of ["022-2345 6789", "987.654.3210", "(98765) 43210", "wa.me/919876543210", "OTP 482913", "मेरा ओटीपी है 482913", "PIN: 4321", "खाता 123456789012", "९८७६५ ४३२१०", "௯௮௭௬௫௪௩௨௧௦", "９８７６５４３２１０"]) assert.match(Words.mask(t).text, /hidden/, t);
+  for (const t of ["80000-90000 रुपये", "50000 60000", "₹1,50,00,000", "25-12-2026 10:30", "2026 में 80000", "1 लाख 20 हज़ार"]) assert.doesNotMatch(Words.mask(t).text, /hidden/, t);
+  for (const t of ["कंपनी genuine है", "It is 100% real", "नौकरी असली है"]) assert.ok(Words.vouches(t), t);
+  for (const t of ["यह सुरक्षित नहीं है", "It is not safe"]) assert.ok(!Words.vouches(t), t);
+});
+
+test("obvious facts are filled in, not asked, and Hindi never goes to an English-only site", () => {
+  const c = fresh(); c.say("क़तर में नौकरी, 60000 माँगे");
+  const p = c.plan([{ helper: "fee_limit", values: v({ to: "QA", asked: "60000" }) }]);
+  assert.equal(p.plans[0].args.job, "general"); assert.equal(p.plans[0].args.from, "IN");
+  for (const q of [{ helper: "fee_limit", field: "job" }, { helper: "offer_check", field: "text" }]) assert.equal(c.showQuestion({ ...q, hi: "क्या?", en: "What?" }).ok, false);
+  for (const text of ["@message", "क़तर job"]) assert.match(c.plan([{ helper: "offer_check", values: v({ text }) }]).reason, /cannot read Hindi/);
+  assert.match(c.plan([{ helper: "offer_check", values: v({ language: "en" }) }]).reason, /needs "text"/);
+  assert.ok(c.plan([{ helper: "offer_check", values: v({ text: "A job in Qatar for 60000 rupees" }) }]).ok);
+});
+
+test("the formal word for employer is shown as the everyday one", async () => {
+  const c = fresh(); c.say("80,000 रुपये"); await asked(c, FEE);
+  const quote = Words.flatten(c.results[0].result).find((x) => /[a-z]{4}/i.test(x) && x.length > 12);
+  const r = c.showAnswer({ summary_hi: "ख़र्च नियोक्ता देता है।", summary_en: "The employer pays.", points: [{ kind: "reason", result_id: "r1", quote, hi: "नियोक्ता से बात कीजिए।", en: "Talk to the employer." }] });
+  assert.equal(r.ok, true, r.reason);
+  assert.ok(!JSON.stringify([c.answer.summary, c.answer.points[0].hi]).includes("नियोक्ता"));
+});
+
+test("only a missing required fact is asked, and only once", () => {
+  const c = fresh(); c.say("एजेंट 80,000 माँग रहा है");
+  const q = { helper: "fee_limit", hi: "किस देश में?", en: "Where?" };
+  assert.equal(c.showQuestion({ ...q, field: "monthlyPay" }).ok, false);
+  assert.equal(c.showQuestion({ ...q, field: "to" }).ok, true);
+  assert.ok(c.question.choices.some((x) => x.hi.includes("कुवैत")));
+  c.say("कुवैत");
+  assert.equal(c.showQuestion({ ...q, field: "to" }).ok, false);
+});
+
+test("steps with nothing to decide use no AI call", async () => {
+  const c = fresh(); c.say("80,000 रुपये");
+  const tools = (...n) => n.map((name) => ({ function: { name } }));
+  const guide = tools("website_find_helpers", "website_ask_helpers", "reader"), reader = tools("website_read_results", "website_show_answer");
+  const user = { role: "user", content: "x" }; const did = (name, ok) => ({ role: "tool", name, content: JSON.stringify({ result: { ok } }) });
+  assert.equal(FewerCalls.next({ messages: [user], tools: guide }, c), null, "the AI chooses the topic");
+  assert.equal(FewerCalls.next({ messages: [user, did("website_ask_helpers", true)], tools: guide }, c), null, "no site answered");
+  await asked(c, FEE);
+  assert.equal(FewerCalls.next({ messages: [user, did("website_ask_helpers", true)], tools: guide }, c).tool, "reader");
+  assert.equal(FewerCalls.next({ messages: [user], tools: reader }, c).tool, "website_read_results");
+  assert.equal(FewerCalls.next({ messages: [user, did("website_show_answer", false)], tools: reader }, c), null, "a refused answer goes back to the AI");
+  assert.equal(FewerCalls.next({ messages: [user, did("website_show_answer", true)], tools: reader }, c).text, "shown");
+});
+
+test("a refused model call waits as long as the provider asks, then goes through", async () => {
+  let calls = 0; const waits = [];
+  const busy = (text) => new Response(text, { status: 429 });
+  const go = Patience.wrap((s) => waits.push(s), async () => ((calls += 1) === 1 ? busy("Please try again in 50ms.") : new Response("ok")));
+  assert.equal((await go("https://x.example/v1/chat/completions", { method: "POST" })).status, 200);
+  assert.deepEqual([calls, waits], [2, [0.05, 0]]);
+  const long = Patience.wrap(() => {}, async () => busy("Please try again in 12m30s."));
+  assert.equal((await long("https://x.example/v1/chat/completions", { method: "POST" })).status, 429, "a long wait is not worth it");
+  calls = 0; await go("https://x.example/data.json"); assert.equal(calls, 1, "other requests are left alone");
 });
 
 test("a site function that changes something is never run", async () => {
@@ -120,7 +183,7 @@ test("both agents work through the real runtime, and the reader cannot contact a
   const scope = { base: "http://localhost:8080", network: "my_way_in" };
   await registerActions({ register: registry.register.bind(registry, scope) });
   const model = new ScriptedModel([
-    { tool: "website_get_case" }, { tool: "website_find_helpers", arguments: { topic: "job_abroad" } },
+    { tool: "website_find_helpers", arguments: { topic: "job_abroad" } },
     { tool: "website_ask_helpers", arguments: { asks: FEE } }, { tool: "reader", arguments: { request: "Is the fee allowed?" } },
     { tool: "website_read_results" }, { tool: "website_show_answer", arguments: { ...HI, points: [point({})] } },
     { text: "shown" }, { text: "जवाब स्क्रीन पर है।" },
@@ -133,9 +196,9 @@ test("both agents work through the real runtime, and the reader cannot contact a
   }, "guide", { request: "दुबई की नौकरी, 80,000 रुपये माँगे" });
   assert.deepEqual(cards, ["ask_helpers"]);
   assert.equal(App.case.answer?.level, "stop");
-  assert.deepEqual(model.toolNames(4).sort(), ["website_read_results", "website_show_answer"]);
+  assert.deepEqual(model.toolNames(3).sort(), ["website_read_results", "website_show_answer"]);
   assert.ok(!model.toolNames(0).includes("website_read_results"));
-  assert.ok(!JSON.stringify(model.toolResults(7)).includes("An agency may charge"), "the guide never sees a site's words");
+  assert.ok(!JSON.stringify(model.toolResults(6)).includes("An agency may charge"), "the guide never sees a site's words");
   let size = 0; for (const call of model.calls) size = Math.max(size, JSON.stringify(call).length);
   console.log("largest model call, characters:", size);
 });

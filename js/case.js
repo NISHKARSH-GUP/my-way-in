@@ -26,6 +26,7 @@ export class Case extends EventTarget {
     this.said = [];
     this.results = [];
     this.question = null;
+    this.asked = new Set();
     this.answer = null;
     this.approved = null;
     this.changed("reset");
@@ -55,24 +56,29 @@ export class Case extends EventTarget {
   /** Everything the person said. */
   words() { return this.said.map((s) => s.text).join("\n"); }
 
-  /** What the agent reads at the start of a turn. No site's words are in it. */
-  getState() {
-    return {
-      ok: true,
-      person_said: this.said.map((s) => (s.question ? { answer_to: s.question.en, answer: s.text } : { message: s.text })),
-      asked_sites: this.results.map((r) => ({ result_id: r.id, helper: r.helper.id, status: r.status })),
-      answer_shown: Boolean(this.answer),
-    };
-  }
-
   /**
    * Put one question on the screen. The next thing the person says answers it.
    */
-  showQuestion({ hi, en, choices = [] }) {
-    if (!/[\u0900-\u097F]/.test(hi)) return { ok: false, reason: "hi must be in Hindi, in Devanagari letters." };
-    this.question = { hi, en, choices };
+  showQuestion({ helper, field, hi, en, choices = [] }) {
+    const site = this.helpers.byId.get(helper);
+    if (!site) return { ok: false, reason: `There is no helper "${helper}".` };
+    if (!site.schema?.required?.includes(field)) return { ok: false, reason: `${helper} does not require "${field}", so do not ask for it. If nothing required is missing, call website_ask_helpers.` };
+    if (site.assume?.[field]) return { ok: false, reason: site.assume[field] === "@message" ? `The person's own words are the "${field}". Fill it in as how_to_use says and call website_ask_helpers.` : `Do not ask for "${field}". Send ${site.assume[field]} unless the person said otherwise.` };
+    if (this.asked.has(`${helper}.${field}`)) return { ok: false, reason: "The person was already asked this. Use what they said, or choose helpers that do not need it." };
+    const label = site.known ? site.fields?.[field] : null;
+    if (!label && !/[\u0900-\u097F]/.test(hi)) return { ok: false, reason: "hi must be in Hindi, in Devanagari letters." };
+    this.asked.add(`${helper}.${field}`);
+    // For the listed sites, the page's own Hindi question and buttons replace the AI's.
+    const known = label?.values;
+    this.question = { hi: label ? `${label.hi}?` : hi, en: label ? `${label.en}?` : en, choices: known ? Object.entries(known).map(([code, label]) => ({ hi: label, en: code })) : choices };
     this.changed("question");
     return { ok: true, note: "The question is on the screen. End your turn now with an empty or very short reply." };
+  }
+
+  /** Put a question of the page's own on the screen. */
+  ask(question) {
+    this.question = question;
+    this.changed("question");
   }
 
   /**
@@ -86,8 +92,12 @@ export class Case extends EventTarget {
     const plans = [];
     for (const ask of asks) {
       if (plans.some((p) => p.helper.id === ask.helper)) return { ok: false, reason: `${ask.helper} is listed twice.` };
-      const checked = this.helpers.check(ask.helper, ask.values.map((v) => (v.value === "@message" ? { ...v, value: this.message() || this.words() } : v)), this.words());
+      const given = new Set(ask.values.map((v) => v.field));
+      const assumed = Object.entries(this.helpers.byId.get(ask.helper)?.assume || {}).filter(([field, value]) => value !== "@message" && !given.has(field)).map(([field, value]) => ({ field, value }));
+      const checked = this.helpers.check(ask.helper, [...ask.values, ...assumed].map((v) => (v.value === "@message" ? { ...v, value: this.message() || this.words() } : v)), this.words());
       if (!checked.ok) return checked;
+      // Read as English, a Hindi offer would show "no warning signs", which is dangerous.
+      if (checked.helper.reads_english_only && /[\u0900-\u097F]/.test(checked.args.text)) return { ok: false, reason: `${ask.helper} cannot read Hindi. Put a faithful English translation of everything the person said in text.` };
       plans.push(checked);
     }
     return { ok: true, plans };
@@ -119,6 +129,7 @@ export class Case extends EventTarget {
       const reply = await this.helpers.ask(row.helper, row.args);
       if (this.said !== errand) return; // The person started again.
       Object.assign(row, { status: reply.ok ? "answered" : "no_answer", result: reply.result, reason: reply.reason, ms: reply.ms });
+      row.reading = Words.withoutLinks(reply.result);
       row.verdict = reply.ok ? Helpers.verdict(row.helper, reply.result) : null;
       this.changed("answered");
     }));
@@ -142,11 +153,11 @@ export class Case extends EventTarget {
       person_said: this.words(),
       verdict_shown_by_page: this.verdict().level,
       results: this.results.map((r) => {
-        const text = r.result ? JSON.stringify(r.result) : "";
+        const text = r.result ? JSON.stringify(r.reading) : "";
         return {
           result_id: r.id, site: r.helper.site, status: r.status,
           ...(r.reason ? { reason: r.reason } : {}),
-          ...(r.result ? (text.length > Case.MAX_READ ? { answer_text: text.slice(0, Case.MAX_READ), cut: true } : { answer: r.result }) : {}),
+          ...(r.result ? (text.length > Case.MAX_READ ? { answer_text: text.slice(0, Case.MAX_READ), cut: true } : { answer: r.reading }) : {}),
         };
       }),
     };
@@ -159,6 +170,9 @@ export class Case extends EventTarget {
    */
   showAnswer({ summary_hi, summary_en, points }) {
     const refuse = (reason) => ({ ok: false, reason });
+    // The AI keeps using the formal word for employer. The everyday one fits the same grammar.
+    summary_hi = summary_hi.replaceAll("नियोक्ता", "मालिक");
+    points = points.map((p) => ({ ...p, hi: p.hi.replaceAll("नियोक्ता", "मालिक") }));
     const done = this.answered();
     if (!done.length) return refuse("No site has answered, so there is nothing to show.");
     const everything = `${this.words()}\n${done.map((r) => Words.flatten(r.result).join("\n")).join("\n")}`;
@@ -172,6 +186,8 @@ export class Case extends EventTarget {
     }
     for (const [name, hi, en, source] of lines) {
       if (!/[\u0900-\u097F]/.test(hi)) return refuse(`${name}: the hi text must be in Hindi, in Devanagari letters.`);
+      const english = Words.englishIn(hi);
+      if (english.length) return refuse(`${name}: the hi text has the English word "${english[0]}". Write it in everyday Hindi, in Devanagari.`);
       const stray = [...Words.strayNumbers(hi, source), ...Words.strayNumbers(en, source)];
       if (stray.length) return refuse(`${name}: ${stray[0]} is not in the source. Copy numbers exactly, in full digits.`);
       if (Words.vouches(hi) || Words.vouches(en)) return refuse(`${name}: never say that something is safe, real or genuine. No site can prove that.`);

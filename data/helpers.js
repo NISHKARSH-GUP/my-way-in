@@ -9,6 +9,7 @@ export default {
       "hi": "विदेश की नौकरी के लिए एजेंट कितनी फ़ीस माँग सकता है, यह क़ानून से मिलाता है",
       "what": "Compares the fee an agency asks for a job abroad with the legal limit, and quotes the law of both countries.",
       "use": "Needs the country of the job and the fee in rupees. from is IN for a person in India. Use general unless it is housework in a home or ship crew.",
+      "assume": { "from": "IN", "job": "general" },
       "fields": {
         "from": { "hi": "आप किस देश से जा रहे हैं", "en": "Country you leave", "values": { "IN": "भारत" } },
         "to": { "hi": "नौकरी किस देश में है", "en": "Country of the job", "values": { "AE": "दुबई / यूएई", "SA": "सऊदी अरब", "QA": "क़तर", "KW": "कुवैत", "OM": "ओमान", "BH": "बहरीन", "MY": "मलेशिया", "SG": "सिंगापुर", "HK": "हांगकांग", "TW": "ताइवान", "JP": "जापान", "KR": "दक्षिण कोरिया", "IT": "इटली", "GB": "ब्रिटेन" } },
@@ -30,7 +31,9 @@ export default {
       "site": "Nijama?", "base": "https://nijama.tnjobs.site/",
       "hi": "नौकरी के संदेश में ठगी के निशान ढूँढता है",
       "what": "Checks the words of a job offer for signs of a job scam, with fixed rules. Built for Tamil Nadu, but it reads any English offer.",
-      "use": "Reads English and Tamil only. If the person's words are in Hindi, put a faithful English translation of the whole offer in text. If they are already in English, put @message. Set language to en.",
+      "use": "Reads English and Tamil only. If the person's words are in Hindi or Hinglish, put a faithful English translation of the whole offer in text. If they are already in English, put @message. Set language to en.",
+      "reads_english_only": true,
+      "assume": { "text": "@message", "language": "en" },
       "fields": { "text": { "hi": "नौकरी का संदेश", "en": "The job offer" }, "language": { "hi": "जवाब की भाषा", "en": "Language of the answer", "values": { "en": "अंग्रेज़ी" } } },
       "verdict": {
         "path": "verdict",
@@ -48,6 +51,7 @@ export default {
       "hi": "शक वाले कॉल, SMS या WhatsApp संदेश को सरकारी नियमों से मिलाता है",
       "what": "Checks a suspicious Indian call, SMS or WhatsApp message against official TRAI, DoT, RBI and MHA rules.",
       "use": "Best for fake police, bank, KYC, parcel or phone-connection messages. For a job offer use offer_check instead. Put @message in text.",
+      "assume": { "text": "@message" },
       "fields": { "text": { "hi": "आपका संदेश", "en": "Your message" }, "channel": { "hi": "संदेश कैसे आया", "en": "How it came", "values": { "call": "फ़ोन कॉल", "sms": "SMS", "whatsapp": "WhatsApp" } }, "header": { "hi": "भेजने वाले का नाम", "en": "Sender name" } },
       "verdict": {
         "path": "verdict",

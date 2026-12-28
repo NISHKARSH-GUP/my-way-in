@@ -3,6 +3,7 @@ import directory from "../data/helpers.js";
 import schemas from "../data/schemas.js";
 import { Case } from "./case.js";
 import { Helpers } from "./helpers.js";
+import { OwnKey } from "./own-key.js";
 import { Voice } from "./voice.js";
 import { Example } from "./example.js";
 
@@ -23,6 +24,7 @@ export class App {
   static consent = null;
   static example = null;
   static spoke = false;
+  static slow = false;
 
   static start() {
     App.case.addEventListener("change", (e) => App.draw(e.detail));
@@ -43,6 +45,23 @@ export class App {
   static english(on) { document.body.classList.toggle("en", on); $("#lang").setAttribute("aria-checked", String(on)); }
 
   static needsKey() { const e = App.engine; return !e || (!e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo")); }
+
+  /** Say whose AI key is in use, and how to change it. */
+  static showKeyInUse() {
+    const developer = App.engine.publisherFundedLLM;
+    const own = !developer && !App.needsKey();
+    const settings = () => { $("#ai").open = true; $("#ai").scrollIntoView({ behavior: "smooth" }); };
+    $("#key-line").hidden = !developer && !own;
+    $("#key-line").replaceChildren(developer
+      ? both("यह पेज अभी इसे बनाने वाले की AI key से चल रहा है। आपको कुछ नहीं करना।", "This page is using the developer's AI key, so you don't need one.")
+      : both("इस टैब में आपकी अपनी AI key चल रही है।", "This tab is using your own AI key."),
+    el("button", { type: "button", className: "plain", onclick: settings }, el("span", {}, both("अपनी key लगाइए या बदलिए", "Use or change your own key"))));
+    $("#assistant-status").replaceChildren(...(developer
+      ? ["This page is using the developer's AI key. You can use your own instead: paste it below and select Save and start. Your key is kept for this tab only and is deleted when you close the tab."]
+      : own
+        ? ["This tab is using your own AI key. It is deleted when you close the tab. ", el("button", { type: "button", onclick: () => OwnKey.remove() }, "Remove my key now")]
+        : ["To ask your own question, paste an AI provider key below. It is kept for this tab only and is deleted when you close the tab."]));
+  }
 
   /** Take what the person said or tapped, and run one turn. */
   static async tell(raw) {
@@ -70,7 +89,7 @@ export class App {
     } catch (error) {
       if (!App.case.fallback()) App.message = [App.heading("जवाब नहीं आ सका। थोड़ी देर बाद फिर पूछिए।", "We couldn't get an answer. Try again in a few minutes."), el("p", { className: "note", lang: "en" }, String(error.message || error).slice(0, 200))];
     } finally {
-      App.busy = false; App.consent = null;
+      App.busy = false; App.slow = false; App.consent = null;
       App.lock(); App.draw("done");
     }
   }
@@ -115,7 +134,7 @@ export class App {
     App.put("#said", started ? JSON.stringify([c.said, App.busy]) : "", () => [App.saidCard()]);
 
     const wait = App.busy && !App.consent && !c.answer && !c.question;
-    const view = App.consent || c.answer || c.question || App.message || (wait ? `wait ${c.results.map((r) => r.status)}` : "");
+    const view = App.consent || c.answer || c.question || App.message || (wait ? `wait ${c.results.map((r) => r.status)} ${App.slow}` : "");
     App.put("#now", view, () => [App.consent ? App.consentCard() : c.answer ? App.answerCard(c.answer) : c.question ? App.questionCard(c.question) : App.message ? el("div", { className: "sheet card" }, ...App.message) : App.waitCard()]);
 
     $("#example").hidden = started;
@@ -187,9 +206,15 @@ export class App {
       el("div", { className: "row" }, yes, el("button", { type: "button", className: "big", onclick: () => finish([]) }, both("नहीं", "No"))));
   }
 
+  /** Say why nothing is moving while the AI provider makes us wait. */
+  static waiting(seconds) {
+    App.slow = seconds > 2;
+    App.draw("waiting");
+  }
+
   static waitCard() {
     const rows = App.case.results;
-    const trip = () => el("div", { className: "trip" });
+    const trip = () => el("div", {}, el("div", { className: "trip" }), App.slow ? el("p", { className: "note" }, both("AI ने थोड़ा रुकने को कहा है। आधा मिनट लग सकता है। पेज खुला रखिए।", "The AI provider asked us to wait. This can take half a minute. Keep the page open.")) : null);
     const all = rows.every((r) => r.status !== "asking");
     const state = { asking: ["पूछ रहे हैं…", "Asking…"], answered: ["जवाब आ गया", "Answered"], no_answer: ["जवाब नहीं मिला", "No answer"] };
     if (!rows.length) return el("div", { className: "sheet card" }, App.heading("आपकी बात पढ़ रहे हैं", "Reading what you said"), trip());

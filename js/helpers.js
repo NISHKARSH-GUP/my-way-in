@@ -35,11 +35,9 @@ export class Helpers {
       const required = new Set(h.schema?.required || []);
       out.push({
         helper: h.id, site: h.site, what: h.what, how_to_use: h.use,
-        inputs: Object.entries(h.schema?.properties || {}).map(([field, s]) => ({
-          field, required: required.has(field), type: s.type,
-          ...(s.enum ? { options: s.enum } : {}),
-          ...(h.known && h.fields?.[field] ? {} : { meaning: String(s.description || "").slice(0, 160) }),
-        })),
+        // One short line for each input. The person's free AI plan pays for every word.
+        inputs: Object.entries(h.schema?.properties || {}).map(([field, s]) =>
+          `${field} (${required.has(field) ? "required" : "optional"}, ${s.enum ? `one of ${s.enum.join(" ")}` : s.type})${h.known && h.fields?.[field] ? "" : `: ${String(s.description || "").slice(0, 160)}`}`),
       });
     }
     return out;

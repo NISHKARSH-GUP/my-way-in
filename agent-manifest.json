@@ -68,7 +68,6 @@
     "module": "./site-actions.js",
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
-      "get_case",
       "find_helpers",
       "show_question",
       "ask_helpers",

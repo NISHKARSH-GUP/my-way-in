@@ -1,0 +1,12 @@
+# Render reads this file when you create a Blueprint from the repository.
+services:
+  - type: web
+    name: my-way-in
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /agent-manifest.json
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false # Render asks you for the value. It is never stored in this file.

@@ -13,22 +13,20 @@ class SiteActions {
     const c = App.case;
     const add = (name, effect, description, inputSchema, execute, more = {}) => actions.register({ name, effect, description, inputSchema, execute, ...more });
 
-    add("get_case", "read",
-      "Read what the person has said so far and which sites were already asked. Call it first in every turn. Changes nothing.",
-      object({}), () => c.getState());
-
     actions.register(SharedReads.findHelpers(c.helpers, "local-only"));
 
     add("show_question", "write",
       "Show the person ONE short question on the screen, when a site needs a fact they have not given. Never ask for something they already said, or for a name, number, address, password or OTP. End your turn after it.",
       object({
+        helper: text(60, "The helper that needs the fact."),
+        field: text(60, "Its required input that is missing."),
         hi: text(160, "The question in very simple spoken Hindi, in Devanagari."),
         en: text(160, "The same question in English."),
         choices: {
           type: "array", maxItems: 6, description: "Big buttons, when the answer is one of a few. Leave out for a free answer.",
           items: object({ hi: text(40, "Button in Hindi."), en: text(40, "Button in English.") }),
         },
-      }, ["hi", "en"]),
+      }, ["helper", "field", "hi", "en"]),
       (a) => c.showQuestion(a));
 
     add("ask_helpers", "irreversible",

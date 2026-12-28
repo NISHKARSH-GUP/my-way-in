@@ -8,15 +8,36 @@ The page is an entry for the Open Agentic Web Challenge. The websites it asks ar
 
 ## Try the example
 
-You need Node.js and a copy of the challenge repository, which contains the local server and the build script. In the commands below, replace `KIT` with the path to its `skills/agentify-website` folder.
+You need Node.js 22 or newer. There is nothing to install.
 
 ```
-node KIT/scripts/serve_site.mjs . --port 8137
+npm start
 ```
 
 Open `http://localhost:8137/` and choose "See an example first". It needs no AI key, because the AI's part was written beforehand. The other sites are asked live.
 
-To ask your own question, open the AI settings on the page and connect a provider. The key stays in your browser and goes only to that provider.
+## The AI key
+
+Visitors do not need a key. When the server has a Groq key, the page says that it is using the developer's key, and the server adds that key to each AI call. The browser never receives it.
+
+To run it with your own key, copy `.env.example` to `.env`, put the key in it and start again. Git ignores `.env`, and the server refuses to serve it.
+
+A visitor can use their own key instead, in the AI settings on the page. It goes from their browser straight to their AI provider. The page keeps it for that tab only and it is gone when the tab closes. If the browser reopens a closed tab, it may bring the key back, so on a shared computer press "Remove my key now".
+
+### Groq's free limits
+
+On 28 December 2026, Groq's free plan allowed 10 calls a minute, 100 calls a day, 8,000 tokens a minute and 200,000 tokens a day for each model. Everyone who visits the site shares these.
+
+- A question takes about three AI calls and 7,000 to 10,000 tokens. If the page has to ask something back, it takes about six calls. The page does the steps that need no decision itself.
+- The server knows three models. When one is busy or fails, it tries the next.
+- When all are busy for a short time, the page says so, waits and tries again.
+- One visitor can make 30 calls in 10 minutes. The whole site can make 290 a day. `AI_CALLS_PER_VISITOR` and `AI_CALLS_PER_DAY` change this.
+
+This is enough for roughly 60 questions a day. The example uses no AI, so it works even when the allowance is used up.
+
+### Host it on Render
+
+In Render, choose New, then Blueprint, and pick this repository. Render reads `render.yaml` and asks for `GROQ_API_KEY`. A free Render service sleeps when nobody uses it, so the first visit after a quiet time is slow.
 
 ## How a question is handled
 
@@ -42,15 +63,15 @@ These rules are in `js/case.js`, `js/helpers.js` and `js/words.js`. They apply w
 - The Hindi is written by an AI model. Code checks its numbers and quotes, but cannot check the whole meaning.
 - The page depends on other people's sites. If one does not answer, the page says so.
 - You can add a site that is not on the list. Nobody here has checked such a site, and `guide` reads its descriptions of its own functions. The permission card says that it is unchecked.
-- The agents have been tested with scripted replies. They have not yet been tested with a real AI model.
+- The agents were tried with Groq's models on a small set of messages: job offers in Hindi, Hinglish and English, a fake police call, money already paid, and a message that told the AI to call the job safe. That is not a measure of how often they are right.
 
 ## Change and test it
 
-`my_way_in.hocon` holds the agents' instructions. Build after editing it, then run the tests.
+`my_way_in.hocon` holds the agents' instructions. Building needs a copy of the challenge repository. Replace `KIT` with the path to its `skills/agentify-website` folder.
 
 ```
 node KIT/scripts/build_network.mjs my_way_in.hocon --manifest agent-manifest.json
-node --test "tests/*.test.mjs"
+npm test
 ```
 
 ## Credits and licences

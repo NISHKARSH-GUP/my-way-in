@@ -20,15 +20,26 @@ export class Words {
       .replace(/[\w.-]{2,}@[a-z]{2,}\b/gi, hide("[UPI ID hidden]"))
       .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, hide("[PAN hidden]"))
       .replace(/\b[A-Z]\d{7}\b/g, hide("[passport number hidden]"))
-      .replace(/(?<![\d,.])\+?\d(?:[\s-]?\d){9,17}(?!\d|,\d)/g, hide("[number hidden]"));
+      .replace(/(?<![\p{L}\p{M}])(OTP|PIN|CVV|MPIN|password|ओटीपी|पिन|पासवर्ड)([^\d\n]{0,12})\d{3,8}(?!\d)/giu, (all, word, gap) => { hidden += 1; return `${word}${gap}[code hidden]`; })
+      .replace(/(?<![\d,.])\+?\(?\d(?:[\s().-]{0,2}\d){9,17}(?!\d|,\d)/g, (n) => (Words.isPrivateNumber(n) ? hide("[number hidden]")() : n));
     return { text: masked, hidden };
   }
 
+  /** Tell a phone, account or ID number from two amounts, such as 80000-90000, or a date. */
+  static isPrivateNumber(text) {
+    const groups = text.match(/\d+/g);
+    const amounts = groups.length > 1 && groups.every((g) => g.length >= 4 && /00$/.test(g));
+    const date = /^\d{1,2}[-./]\d{1,2}[-./]\d{4}\b/.test(text);
+    return !amounts && !date;
+  }
+
   /**
-   * Write Devanagari digits as 0-9, so numbers compare whatever script they are in.
+   * Write the digits of Indian scripts, and wide digits, as 0-9, so numbers compare.
    */
   static asciiDigits(text) {
-    return String(text).replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966));
+    return String(text)
+      .replace(/[\u0966-\u0D6F]/g, (d) => { const n = (d.charCodeAt(0) - 0x966) % 0x80; return n < 10 ? String(n) : d; })
+      .replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xFF10));
   }
 
   /**
@@ -60,10 +71,31 @@ export class Words {
    * Tell whether a sentence vouches for something. No checker can prove an offer is real.
    */
   static vouches(text) {
-    const hindi = /(सुरक्षित|असली|सही|भरोसेमंद|सच्च[ाी])\s+(है|हैं|लगत[ाी] है|लग रह[ाी] है)(?!\s*(या|कि))/;
-    const english = /\b(is|are|looks?|seems?|appears?)\s+(safe|genuine|real|legit(imate)?|trustworthy)\b/i;
+    const hindi = /(सुरक्षित|असली|सही|भरोसेमंद|सच्च[ाी]|genuine|real|safe|जेन्युइन|सेफ़?)\s+(है|हैं|लगत[ाी] है|लग रह[ाी] है)(?!\s*(या|कि))/;
+    const english = /\b(is|are|looks?|seems?|appears?)\s+(?:\S+\s+)?(safe|genuine|real|legit(imate)?|trustworthy)\b/i;
     const denied = /(नहीं|सबूत|\bnot\b|\bnever\b|\bprove)/i;
     return (hindi.test(text) || english.test(text)) && !denied.test(text);
+  }
+
+  /**
+   * Find English words left in a Hindi sentence. Names, web addresses and short forms such
+   * as GST or OTP are fine: they start with a capital letter or contain a dot.
+   */
+  static englishIn(hindi) {
+    return (String(hindi).match(/[A-Za-z][\w.@/:-]*/g) || []).filter((w) => /^[a-z]{3,}$/.test(w));
+  }
+
+  /**
+   * Copy a JSON value without empty values and web addresses. The page shows a site's links
+   * itself, so the AI does not need to read them.
+   */
+  static withoutLinks(value) {
+    if (Array.isArray(value)) return value.map(Words.withoutLinks).filter((v) => v !== undefined);
+    if (value && typeof value === "object") {
+      const kept = Object.entries(value).map(([k, v]) => [k, Words.withoutLinks(v)]).filter(([, v]) => v !== undefined);
+      return kept.length ? Object.fromEntries(kept) : undefined;
+    }
+    return value === null || value === "" || (typeof value === "string" && /^https?:\/\/\S+$/.test(value)) ? undefined : value;
   }
 
   /**

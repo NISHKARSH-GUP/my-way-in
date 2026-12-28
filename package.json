@@ -1,0 +1,13 @@
+{
+  "name": "my-way-in",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Checks a job offer or a strange message with independent sites and answers in Hindi.",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test \"tests/*.test.mjs\""
+  }
+}

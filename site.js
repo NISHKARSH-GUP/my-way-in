@@ -1,5 +1,8 @@
 // Starts the page, then the agent runtime. The page works without it, for the example.
 import { App } from "./js/app.js";
+import { FewerCalls } from "./js/fewer-calls.js";
+import { OwnKey } from "./js/own-key.js";
+import { Patience } from "./js/patience.js";
 
 /**
  * Boots the runtime and gives it this page's own permission card.
@@ -7,6 +10,8 @@ import { App } from "./js/app.js";
 export class Mount {
   static async start() {
     App.start();
+    OwnKey.keepToThisTab();
+    globalThis.fetch = FewerCalls.wrap(App.case, Patience.wrap((seconds) => App.waiting(seconds)));
     const status = document.querySelector("#assistant-status");
     const base = new URL("./", import.meta.url).href;
     try {
@@ -17,9 +22,7 @@ export class Mount {
       App.engine = engine;
       document.querySelector("#ns-key")?.setAttribute("data-agent-check", "key");
       document.querySelector("#ns-apply")?.setAttribute("data-agent-check", "key-save");
-      status.textContent = App.needsKey()
-        ? "To ask your own question, add an AI provider key below. It stays in this browser."
-        : "The agents are ready.";
+      App.showKeyInUse();
     } catch (error) {
       status.textContent = "The agents could not load. The example still works.";
       console.error("Agent startup failed", error);
